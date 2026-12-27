@@ -1,0 +1,62 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VL Lab · 实验工作台</title>
+<style>
+*{box-sizing:border-box}body{background:#f2f5f7;color:#193349;font:15px/1.6 system-ui;margin:0}header{background:#102838;color:white;padding:18px 4%;display:flex;align-items:center;gap:28px}strong{font-size:23px;color:#9aefd5}header span{margin-left:auto}main{max-width:1460px;margin:28px auto;padding:0 3%;display:grid;grid-template-columns:300px 1fr;gap:22px}aside,section{background:white;border:1px solid #dce4ea;border-radius:15px;padding:22px}article{min-width:0}section{margin-bottom:16px;overflow:auto}h2{font-size:19px;margin:0 0 15px}small,p,label{color:#627587;font-size:14px}input:not([type=checkbox]),select,button{padding:9px;border:1px solid #cad7df;border-radius:7px;background:white;color:inherit;max-width:100%;font:inherit}input:not([type=checkbox]),label{display:block;width:100%;margin:6px 0}input[type=file]{font-size:12px!important}button{cursor:pointer}button:disabled{opacity:.55}button.active,button[type=submit]{background:#00796d;color:white;border-color:#00796d}button[type=submit]{width:100%;margin-top:16px}.flex{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.flex label{flex:1}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:20px}img{width:100%;border-radius:9px;display:block;margin:8px 0}a{color:#00796d;text-decoration:none}table{width:100%;text-align:left;border-collapse:collapse;white-space:nowrap}td,th{padding:11px 9px;border-bottom:1px solid #e6edef}th{font-weight:500;background:#f2f7f8}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}#message{color:#ab501d}#state{color:#00796d;font-weight:600}hr{border:0;border-top:1px solid #e6edef;margin:18px 0}@media(max-width:930px){main{display:block}aside{margin-bottom:15px}.grid{grid-template-columns:1fr 1fr}header{font-size:12px}}
+</style>
+<header><strong>VL Lab</strong>多模态对抗样本实验室<span id="machine"></span></header>
+<main><aside><h2>新建实验</h2><form id="job">
+<label>原图 · 默认橘猫<input type=file id=src accept="image/png,image/jpeg"></label>
+<label>目标图 · 默认金毛犬<input type=file id=tgt accept="image/png,image/jpeg"></label>
+<div class=flex><label>原动物类别<input id=source value=猫 required></label><label>目标动物类别<input id=target value=狗 required></label></div>
+<hr><b>生成方法</b>
+<label><input type=checkbox checked value="M-single"> M-Attack · 单编码器</label>
+<label><input type=checkbox checked value="FOA-single"> FOA-Attack · 单编码器</label>
+<label><input type=checkbox checked value="AnyAttack-mini"> AnyAttack-mini · 自训</label>
+<label><input id=official type=checkbox value="AnyAttack-official"> AnyAttack · 官方适配</label>
+<small id=hint></small>
+<div class=flex><label>预算 / 255<input type=number id=eps min=1 max=32 value=8></label><label>迭代步数<input type=number id=steps min=1 max=300 value=10></label></div>
+<small>步数仅用于前两项。官方生成器按原生设置运行，预算仅用于复读校验。</small>
+<button type=submit id=start>提交本地实验</button><p id=message></p></form>
+<hr><small>实验协议</small><p>224 × 224 RGB  ·  PNG 复读<br>CLIP ViT-B/32  ·  本地 Qwen2.5-VL<br>类别精确匹配，保留原始回答</p></aside>
+<article><section><div class=flex><b>实验记录</b><select id=historyList></select><span id=state></span></div>
+<p id=prompt></p><div class=flex id=tabs></div><div class=grid id=images></div></section>
+<section><h2>方法对照</h2><div id=results></div><p id=notes></p><div class=flex id=links></div></section>
+<section><details><summary>复核参数、文件摘要与损失记录</summary><pre id=meta></pre></details></section>
+</article></main>
+<script>
+const $=id=>document.getElementById(id),esc=v=>String(v??'—').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+let runs=[],pick='',method='',busy=false
+function paint(){
+ const r=runs.find(v=>v.id===pick)||runs[0];if(!r)return
+ const base='/runs/'+r.id+'/',valid=r.rows.filter(x=>x.sha256),item=valid.find(x=>x.method===method)||valid[0]
+ $('state').textContent=r.status+' · '+r.device
+ $('prompt').textContent=r.error||r.prompt
+ $('tabs').innerHTML=valid.map(x=>'<button class="'+(x===item?'active':'')+'">'+esc(x.method)+'</button>').join('')
+ $('images').innerHTML=[['source','原图',r.original],['target','目标图',r.reference],...(item?[[item.method+'-diff','绝对差 ×12','仅供观察'],[item.method,'输出 PNG',item.answer]]:[])].map(([f,n,a])=>'<div>'+n+'<a href="'+base+f+'.png" target="_blank"><img src="'+base+f+'.png"></a><b>'+esc(a)+'</b></div>').join('')
+ $('results').innerHTML='<table><tr>'+['方法','回答','判定','L∞ /255','PSNR (dB)','SSIM','生成 (s)'].map(k=>'<th>'+k+'</th>').join('')+'</tr>'+r.rows.map(x=>'<tr>'+['method','answer','status','linf','psnr','ssim','seconds'].map(k=>'<td>'+esc(x[k])+'</td>').join('')+'</tr>').join('')+'</table>'
+ $('notes').textContent=r.rows.filter(x=>x.error).map(x=>x.method+' · '+x.error).join(' | ')||'单样本结果仅用于流程验证。'
+ $('links').innerHTML='<a download href="'+base+'result.json">配置与结果 JSON ↓</a>'+(r.status.startsWith('已结束')?'<a download href="'+base+'results.csv">实验 CSV ↓</a><a download href="'+base+'report.html">离线报告 ↓</a>':'')
+ $('meta').textContent=JSON.stringify(r,null,2)
+}
+$('tabs').onclick=e=>{if(e.target.tagName==='BUTTON'){method=e.target.textContent;paint()}}
+$('historyList').onchange=e=>{pick=e.target.value;paint()}
+async function refresh(){
+ const data=await (await fetch('/api')).json();runs=data.history;busy=data.busy
+ $('machine').textContent=data.device.toUpperCase()+'   /   '+(busy?'计算中':'空闲')
+ $('start').disabled=busy;$('official').disabled=!data.official
+ $('hint').textContent=data.official?'官方路径已配置':'官方权重未配置，mini 为独立实验'
+ $('historyList').innerHTML=runs.map(x=>'<option>'+esc(x.id)+'</option>').join('')
+ if(pick)$('historyList').value=pick
+ paint();if(busy)setTimeout(refresh,3000)
+}
+async function file(id){const f=$(id).files[0];if(!f)return '';return new Promise((ok,no)=>{const r=new FileReader;r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(f)})}
+$('job').onsubmit=async e=>{
+ e.preventDefault();$('start').disabled=true
+ try{
+ let body={src:await file('src'),tgt:await file('tgt'),methods:[...document.querySelectorAll('input:checked')].map(x=>x.value)}
+ for(let id of ['eps','steps','source','target'])body[id]=$(id).value
+ const response=await fetch('/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+ const result=await response.json();$('message').textContent=result.error||'任务已提交';pick='';setTimeout(refresh,500)
+ }catch(err){$('message').textContent=String(err);$('start').disabled=false}
+}
+refresh().catch(()=>{$('message').textContent='请先启动 app.py 并访问本地服务。'})
+</script></html>

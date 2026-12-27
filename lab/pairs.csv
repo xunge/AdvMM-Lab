@@ -1,0 +1,3 @@
+src,tgt,source,target
+samples/cat.png,samples/dog.png,猫,狗
+samples/dog.png,samples/cat.png,狗,猫

@@ -1,0 +1,122 @@
+{
+  "cifar10": {
+    "name": "CIFAR-10",
+    "labels": {
+      "airplane": "飞机",
+      "car": "汽车",
+      "bird": "鸟",
+      "cat": "猫",
+      "deer": "鹿",
+      "dog": "狗",
+      "frog": "青蛙",
+      "horse": "马",
+      "ship": "船",
+      "truck": "卡车"
+    },
+    "indices": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "resolution": "32 × 32",
+    "url": "https://huggingface.co/datasets/uoft-cs/cifar10/resolve/0b2714987fa478483af9968de7c934580d0bb9a2/plain_text/test-00000-of-00001.parquet",
+    "sha256": "841389e6f2d64f28bf17310e430aebac20ec3ba611a3c5e231dc93c645ce84de"
+  },
+  "cifar100": {
+    "name": "CIFAR-100 · 十类子集",
+    "labels": {
+      "apple": "苹果",
+      "bicycle": "自行车",
+      "bus": "巴士",
+      "butterfly": "蝴蝶",
+      "chair": "椅子",
+      "clock": "时钟",
+      "elephant": "大象",
+      "mountain": "山",
+      "sunflower": "向日葵",
+      "tiger": "老虎"
+    },
+    "indices": [
+      0,
+      8,
+      13,
+      14,
+      20,
+      22,
+      31,
+      49,
+      82,
+      88
+    ],
+    "resolution": "32 × 32",
+    "url": "https://huggingface.co/datasets/uoft-cs/cifar100/resolve/aadb3af77e9048adbea6b47c21a81e47dd092ae5/cifar100/test-00000-of-00001.parquet",
+    "sha256": "98776c529bb146a9c791229df74a5cf076be9b43d82dbbd334b6a7788d73dc68"
+  },
+  "imagenette": {
+    "name": "Imagenette · 验证集",
+    "labels": {
+      "fish": "鱼",
+      "dog": "犬",
+      "cassette": "磁带机",
+      "chainsaw": "链锯",
+      "church": "教堂",
+      "horn": "圆号",
+      "truck": "垃圾车",
+      "pump": "加油机",
+      "golfball": "高尔夫球",
+      "parachute": "降落伞"
+    },
+    "indices": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "resolution": "160 px",
+    "url": "https://huggingface.co/datasets/frgfm/imagenette/resolve/7436da8254e74379ed1da50c7baec5f45682772b/160px/validation-00000-of-00001.parquet",
+    "sha256": "86c238d2db01ae2ba47efe153aa1c0a097ff0003b8a027a26e5c73aab9974b17"
+  },
+  "fashion_mnist": {
+    "name": "Fashion-MNIST",
+    "labels": {
+      "tshirt": "T恤",
+      "trousers": "长裤",
+      "pullover": "套头衫",
+      "dress": "连衣裙",
+      "coat": "外套",
+      "sandal": "凉鞋",
+      "shirt": "衬衫",
+      "sneaker": "运动鞋",
+      "bag": "包",
+      "boot": "短靴"
+    },
+    "indices": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "resolution": "28 × 28",
+    "url": "https://huggingface.co/datasets/zalando-datasets/fashion_mnist/resolve/531be5e2ccc9dba0c201ad3ae567a4f3d16ecdd2/fashion_mnist/test-00000-of-00001.parquet",
+    "sha256": "fb36d8b5b74a491bce99357dcee62a32d347a356ea2a35d1c9057e7a7435ca5a"
+  }
+}

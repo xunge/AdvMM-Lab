@@ -1,8 +1,0 @@
-{
-  "source": "FOA-Attack/foa_attack_output",
-  "count": 1000,
-  "within_budget": 1000,
-  "max_linf": 16.0,
-  "mean_psnr_db": 28.62733520653395,
-  "type": "author files only, no local generation or ASR"
-}

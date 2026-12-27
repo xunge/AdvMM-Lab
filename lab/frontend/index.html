@@ -330,7 +330,10 @@
       <div class="page" id="corpus" hidden>
         <section>
           <div class="bar">
-            <h2>CIFAR-10 <small>测试集 · 100 对</small></h2>
+            <div class="actions">
+              <select id="corpusSelect" aria-label="浏览测试集"></select
+              ><small id="datasetInfo"></small>
+            </div>
             <div class="actions">
               <select id="classFilter" aria-label="原图类别"></select
               ><button id="manifest">下载配对清单</button>
@@ -348,6 +351,7 @@
           <section>
             <h2>评测方案</h2>
             <form id="studyForm">
+              <label>测试集<select id="dataset" required></select></label>
               <label
                 >样本数量<select id="count">
                   <option value="1">1 对 · 快速检查</option>
@@ -361,6 +365,10 @@
               <div id="evaluators"></div>
               <label>生成方法</label>
               <div id="generators" class="checks"></div>
+              <small
+                >论文方法沿用各自编码器，M-Attack 和 FOA-Attack
+                耗时较长。</small
+              >
               <label>扰动预算 / 255</label>
               <div id="budgets"></div>
               <div class="two">
@@ -375,7 +383,7 @@
                     type="number"
                     value="10"
                     min="1"
-                    max="100"
+                    max="300"
                     required
                 /></label>
                 <label
@@ -435,6 +443,9 @@
           <div class="bar">
             <select aria-label="评测记录" id="studyPick"></select>
             <div class="actions" id="paperActions">
+              <a href="/benchmark/report.html" target="_blank" rel="noopener"
+                >四组汇总</a
+              >
               <a download id="studyCSV">明细 CSV</a
               ><button id="saveReport">导出图表报告</button>
             </div>

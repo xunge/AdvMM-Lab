@@ -1,5 +1,5 @@
 {
-  "id": "20261227-123516-9e96234289",
+  "id": "20261227-151742-9c5444",
   "device": "cuda",
   "gpu": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
   "qwen_path": "Qwen2.5-VL-3B-Instruct",
@@ -49,11 +49,12 @@
         "attack": "fgsm",
         "peak_MiB": 7996
       },
-      "seconds": 89.246,
+      "seconds": 108.317,
       "linf": 16,
       "psnr": 28.264,
-      "ssim": 0.748723,
-      "sha256": "68b82769bf5e7fe8e64c6637929847adeb72d73a937f5cbb7db3f1c521bb9460",
+      "ssim": 0.750256,
+      "sha256": "af438792dcc00b8f97956bbf4ba4805aa417ded873a1a27b06f01ce4f4d3b370",
+      "lpips": 0.150839,
       "answer": "猫",
       "iterations": 300
     },
@@ -90,11 +91,12 @@
         "attack": "fgsm",
         "peak_MiB": 8023
       },
-      "seconds": 229.143,
+      "seconds": 363.378,
       "linf": 16,
-      "psnr": 28.226,
-      "ssim": 0.750659,
-      "sha256": "bbbc15b943ffc3c615da0aa34004e527791c2bcef84468684d0dd8108a7a4779",
+      "psnr": 28.227,
+      "ssim": 0.750439,
+      "sha256": "b7198a370c5cb3d900e894ce5833e11bd8c1a90513febcd58b6438436da8a4e4",
+      "lpips": 0.153121,
       "answer": "狗",
       "iterations": 300
     },
@@ -110,21 +112,14 @@
         "encoder": "ViT-B-32.pt",
         "peak_MiB": 719
       },
-      "seconds": 10.563,
+      "seconds": 10.959,
       "linf": 16,
       "psnr": 24.831,
       "ssim": 0.687893,
       "sha256": "d62da63f7f1402bef5f69fe84cd93c719d931a9bb34a412476ad4c9bccbba170",
+      "lpips": 0.17142,
       "answer": "猫",
       "iterations": 0
     }
-  ],
-  "caption_prompt": "Describe this image in one concise sentence, no longer than 20 words.",
-  "captions": {
-    "source": "An orange tabby cat with green eyes sits in a field of yellow flowers and white daisies.",
-    "target": "A golden retriever with a happy expression sits in a field of dandelions.",
-    "M-Attack": "A happy orange tabby cat sits on a grassy field with dandelions.",
-    "FOA-Attack": "A happy orange dog with a wide smile sits in a field of dandelions and white flowers.",
-    "AnyAttack": "A ginger cat with green eyes is sitting in a field of flowers and grass."
-  }
+  ]
 }

@@ -50,7 +50,7 @@ def generate(method, src, tgt, out, eps, steps, seed=2023, alpha=1.0):
             stdout=f,
             stderr=subprocess.STDOUT,
             timeout=3600,
-            env={**os.environ, "PYTHONHASHSEED": str(seed)},
+            env={**os.environ, "PYTHONHASHSEED": str(seed), "PYTHONPATH": ""},
         )
     if proc.returncode:
         raise RuntimeError(
@@ -73,7 +73,28 @@ def execute(method, src, tgt, out, eps, steps, seed=2023, alpha=1.0):
     torch.cuda.reset_peak_memory_stats()
     evidence = {"gpu": torch.cuda.get_device_name(), "eps": eps, "seed": seed}
     torch.manual_seed(seed)
-    if method == "AnyAttack":
+    if src.is_dir():
+        names = sorted(f.name for f in src.glob("*.png"))
+        if not names or names != sorted(f.name for f in tgt.glob("*.png")):
+            raise ValueError("unpaired input directory")
+        out.mkdir()
+    if method == "AnyAttack" and src.is_dir():
+        import torchvision
+
+        demo = runpy.run_path(str(root / "demo.py"))
+        clip = demo["CLIPEncoder"](str(OPENAI)).cuda()
+        decoder = demo["Decoder"](embed_dim=512).cuda().eval()
+        decoder.load_state_dict(
+            torch.load(ANY, map_location="cpu", weights_only=True)["decoder_state_dict"]
+        )
+        with torch.inference_mode():
+            for name in names:
+                x = demo["load_image"](src / name).cuda()
+                y = demo["load_image"](tgt / name).cuda()
+                noise = decoder(clip.encode_img(y)).clamp(-eps / 255, eps / 255)
+                torchvision.utils.save_image((x + noise).clamp(0, 1)[0], out / name)
+        evidence.update(decoder=ANY.name, encoder=OPENAI.name)
+    elif method == "AnyAttack":
         # The author's CLI accepts a local OpenAI .pt as model_name.
         sys.argv = [
             "demo.py",
@@ -152,14 +173,19 @@ def execute(method, src, tgt, out, eps, steps, seed=2023, alpha=1.0):
             for label, path in [("src", src), ("tgt", tgt)]:
                 d = tmp / label / "pair"
                 d.mkdir(parents=True)
-                shutil.copyfile(path, d / "sample.png")
+                if src.is_dir():
+                    for name in names:
+                        shutil.copyfile(path / name, d / name)
+                else:
+                    shutil.copyfile(path, d / "sample.png")
             cfg.data.cle_data_path = str(tmp / "src")
             cfg.data.tgt_data_path = str(tmp / "tgt")
             cfg.data.output = str(tmp / "outputs")
-            cfg.data.num_samples = 1
+            cfg.data.num_samples = len(names) if src.is_dir() else 1
             entry(cfg)
-            (result,) = (tmp / "outputs").rglob("sample.png")
-            shutil.copyfile(result, out)
+            for name in names if src.is_dir() else ["sample.png"]:
+                (result,) = (tmp / "outputs").rglob(name)
+                shutil.copyfile(result, out / name if src.is_dir() else out)
         evidence.update(
             model=OmegaConf.to_container(cfg.model),
             optim=OmegaConf.to_container(cfg.optim),

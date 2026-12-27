@@ -2,11 +2,11 @@
 
 本地评估支持 Qwen2.5-VL-3B、Qwen3-VL-32B、Qwen3-VL-2B、InternVL3-1B 和 SmolVLM-500M。参见[新增算法调研、模型清单及验证](docs/transfer.md)。工作台支持图像配对、三种官方生成方法、单卡队列、结果复核、统计与报告导出。示例任务为动物类别问答。生成阶段使用作者代码，评估阶段只调用本地模型。
 
-## 百组评测与论文图表
+## 四个测试集与 400 对样本评测
 
-[评测流程及结果](docs/benchmark/README.md) · [离线报告](docs/benchmark/report.html) · [样本配对](docs/benchmark/pairs.json) · [逐条结果](docs/benchmark/results.csv)
+[评测流程及结果](docs/benchmark/README.md) · [四组汇总报告](docs/benchmark/report.html) · [全部样本配对](docs/benchmark/pairs.csv) · [逐条结果](docs/benchmark/results.csv)
 
-在「样本库」中按原图类别筛选，点击一对图片载入单样本实验。批量评测使用固定样本清单，支持九个单编码器或随机对照选项。选择预算、模型和防御处理后，任务中心的同一 GPU 队列将串行执行任务。在「批量评测」查看进度、取消或复用配置。在「迁移与防御」检查跨模型命中、质量指标和防御对照，可下载 SVG、CSV 和自包含 HTML。旧任务没有补写 LPIPS，显示为横线。
+在「样本库」中按测试集和原图类别筛选，点击一对图片载入单样本实验。批量评测使用固定样本清单，支持12 个选项，包括 M-Attack、FOA-Attack 和 AnyAttack。选择预算、模型和防御处理后，任务中心的同一 GPU 队列将串行执行任务。在「批量评测」查看进度、取消或复用配置。在「迁移与防御」检查跨模型命中、质量指标和防御对照，可下载 SVG、CSV 和自包含 HTML。
 
 ## 启动
 
@@ -39,7 +39,7 @@ CUDA_VISIBLE_DEVICES=1 ./lab/local.sh app.py
 - 可按预算、步数、评估模型或编码器扫描。浏览器将各配置分别提交至串行队列。跨模型对照会重新生成，严格配对时请核对 JSON 中输出的 SHA-256。
 - FGSM、随机起点 PGD 和 MI-FGSM 使用单个 CLIP 编码器，以目标图像嵌入的余弦距离为损失。Gaussian 是标准差为预算一半、按预算截断的随机噪声对照。三种论文方法沿用作者编码器。
 - 高级配置支持步长 0.1–16（像素单位）、随机种子、MI-FGSM、NI-FGSM、BSR-CLIP 动量 0–1、FOA-single 聚类数 2–32、CLIP B16/B32、动物、通用物体或英文分类提问和 2–64 个回答 token。FGSM、Gaussian 和 AnyAttack 系列忽略迭代步数及步长。CSV 保存任务级配置，仅相应方法使用特有参数。
-- 可复用历史图像和参数、按模型或类别搜索任务、下载分组统计 CSV。见[工作台截图](docs/verification/multi-model.png)。
+- 可复用历史图像和参数、按模型或类别搜索任务、下载分组统计 CSV。
 
 ### 全新工作站
 
@@ -80,7 +80,7 @@ CUDA_VISIBLE_DEVICES='' ./lab/local.sh -m unittest -v
 ./lab/local.sh verify_run.py runs/任务编号 --caption
 ```
 
-使用实际编号替换“任务编号”。批量清单的图像相对 CSV 解析。审计脚本检查版本号、配置、逐步记录、PNG 摘要、像素上限、差分图、CSV 与判定一致性。可选的英文描述由本地 Qwen 生成，无外部裁判。参见 [验证范围与结果](docs/verification/README.md)。
+使用实际编号替换“任务编号”。批量清单的图像相对 CSV 解析。审计脚本检查版本号、配置、逐步记录、PNG 摘要、像素上限、差分图、CSV 与判定一致性。可选的英文描述由本地 Qwen 生成，无外部裁判。参见 [验证范围与结果](docs/benchmark/README.md)。
 
 ## 模块
 
@@ -92,7 +92,7 @@ CUDA_VISIBLE_DEVICES='' ./lab/local.sh -m unittest -v
 |lab/official.py|官方生成入口、离线权重映射、本地日志|
 |lab/engines.py|本地 Qwen 推理与独立简化方法|
 |lab/run.py、batch.py|单次实验、批量实验和分母统计|
-|lab/report.py、verify_run.py|离线报告及独立复核|
+|lab/report.py、verify_run.py|Imagenette 离线报告及独立复核|
 |data/、lab/runs/、lab/batches/|运行时队列、实验产物及批量清单，默认不提交|
 |docs/prototype/|早期设计稿与模拟原型，非实测依据|
 |scripts/|依赖准备、模型迁移和作者样本检查|

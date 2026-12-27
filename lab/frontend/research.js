@@ -12,17 +12,28 @@ const modelLabels = {
   qwen3: "Qwen3 32B",
   qwen3_2b: "Qwen3 2B",
 };
-const cnClasses = {
-  airplane: "飞机",
-  car: "汽车",
-  bird: "鸟",
-  cat: "猫",
-  deer: "鹿",
-  dog: "狗",
-  frog: "青蛙",
-  horse: "马",
-  ship: "船",
-  truck: "卡车",
+let datasets = {},
+  cnClasses = {};
+const datasetName = (c) => datasets[c.dataset || "cifar10"]?.name || c.dataset;
+async function loadCatalog() {
+  const id = $("corpusSelect").value;
+  const data = await api("corpus?dataset=" + id);
+  if (id !== $("corpusSelect").value) return;
+  catalog = data;
+  cnClasses = datasets[id].labels;
+  galleryPage = 0;
+  $("datasetInfo").textContent =
+    datasets[id].resolution + " · " + data.length + " 对";
+  $("classFilter").innerHTML =
+    '<option value="">全部类别</option>' +
+    Object.entries(cnClasses)
+      .map(([k, v]) => '<option value="' + k + '">' + esc(v) + "</option>")
+      .join("");
+  gallery();
+}
+$("corpusSelect").onchange = () => {
+  $("dataset").value = $("corpusSelect").value;
+  loadCatalog().catch((e) => notice(e.message));
 };
 let catalog = [],
   galleryPage = 0,
@@ -42,7 +53,8 @@ $("position").oninput = (e) =>
   document
     .querySelector(".wipe")
     .style.setProperty("--pos", e.target.value + "%");
-const thumb = (i) => "/api/corpus/" + i + ".png";
+const thumb = (i, ds = $("corpusSelect").value) =>
+  "/api/corpus/" + i + ".png?dataset=" + (ds || "cifar10");
 function gallery() {
   const all = catalog.filter(
     (x) => !$("classFilter").value || x.source === $("classFilter").value,
@@ -82,11 +94,6 @@ function gallery() {
     all.length +
     "　选择图像对可载入单样本实验";
 }
-$("classFilter").innerHTML =
-  '<option value="">全部类别</option>' +
-  Object.entries(cnClasses)
-    .map(([k, v]) => '<option value="' + k + '">' + v + "</option>")
-    .join("");
 $("classFilter").onchange = () => {
   galleryPage = 0;
   gallery();
@@ -116,7 +123,7 @@ $("gallery").onclick = (e) => {
 };
 $("manifest").onclick = () =>
   saveFile(
-    "cifar10-pairs.csv",
+    $("corpusSelect").value + "-pairs.csv",
     "\ufeffid,source,target,source_index,target_index\n" +
       catalog
         .map((x) => [x.id, x.source, x.target, x.src, x.tgt].join(","))
@@ -147,7 +154,11 @@ function setupStudy() {
   );
   boxes(
     "generators",
-    [...baselineNames, ...transfer].map((m) => [m, m]),
+    [
+      ...baselineNames,
+      ...transfer,
+      ...env.methods.filter((m) => m.revision).map((m) => m.name),
+    ].map((m) => [m, m, env.methods.find((x) => x.name === m)?.missing.length]),
     ["FGSM"],
   );
   boxes("defenses", Object.entries(defenses).slice(1), ["jpeg"]);
@@ -160,6 +171,7 @@ function setupStudy() {
 }
 function studyCfg() {
   return {
+    dataset: $("dataset").value,
     count: +$("count").value,
     methods: checked("generators"),
     judges: checked("evaluators"),
@@ -202,6 +214,7 @@ $("loadConfig").onclick = () => {
   const c = currentStudy()?.config;
   if (!c) return;
   for (const [id, key] of Object.entries({
+    dataset: "dataset",
     count: "count",
     iterations: "steps",
     encoder: "backbone",
@@ -223,7 +236,13 @@ $("loadConfig").onclick = () => {
 };
 function studyLabel(r) {
   return (
-    r.id + "　·　" + r.config.count + " 对 / " + r.config.methods.join("、")
+    datasetName(r.config) +
+    "　·　" +
+    r.id +
+    "　·　" +
+    r.config.count +
+    " 对 / " +
+    r.config.methods.join("、")
   );
 }
 function progress() {
@@ -251,9 +270,10 @@ function progress() {
       "</p>"
     : "尚无批量评测";
   $("studyHistory").innerHTML = table(
-    ["编号", "样本", "预算 /255", "状态", "操作"],
+    ["编号", "测试集", "样本", "预算 /255", "状态", "操作"],
     studies.map((s) => [
       '<button class="link" data-select="' + s.id + '">' + s.id + "</button>",
+      esc(datasetName(s.config)),
       s.config.count,
       s.config.budgets.join(" / "),
       tag(state[s.state]),
@@ -297,10 +317,23 @@ async function updateStudy() {
   }
   refreshing = true;
   try {
-    if (!catalog.length) {
-      catalog = await api("corpus");
-      gallery();
+    if (!Object.keys(datasets).length) {
+      datasets = await api("datasets");
+      for (const id of ["corpusSelect", "dataset"])
+        $(id).innerHTML = Object.entries(datasets)
+          .map(
+            ([k, s]) =>
+              '<option value="' +
+              k +
+              '" ' +
+              (s.ready ? "" : "disabled") +
+              ">" +
+              esc(s.name) +
+              "</option>",
+          )
+          .join("");
     }
+    if (page === "corpus" && !catalog.length) await loadCatalog();
     if (page === "corpus") return;
     if (!env) env = await api("models");
     if (!$("evaluators").children.length) setupStudy();
@@ -726,6 +759,7 @@ function draw() {
   const c = r.config;
   $("runMeta").textContent = [
     state[r.state],
+    datasetName(c),
     c.count + " 对",
     c.backbone,
     "预算 " + c.budgets.join(" / "),
@@ -814,8 +848,8 @@ function showSamples() {
       .map((r) => [
         "#" + r.id,
         ...[
-          thumb(r.src),
-          thumb(r.tgt),
+          thumb(r.src, record.config.dataset),
+          thumb(r.tgt, record.config.dataset),
           "/api/studies/" + record.id + "/files/" + r.file,
         ].map(
           (url, i) =>
@@ -876,9 +910,9 @@ $("saveReport").onclick = () => {
   content.querySelectorAll("button").forEach((b) => b.remove());
   saveFile(
     record.id + ".html",
-    '<!doctype html><html lang="zh"><meta charset="utf-8"><title>迁移评测报告</title><style>body{margin:4%;font:14px/1.6 system-ui;color:#14213a}table{border-collapse:collapse;width:100%}th,td{padding:6px;text-align:left;border-bottom:1px solid #ddd}svg{width:100%;height:auto}section{break-inside:avoid}pre{white-space:pre-wrap}@page{size:A4 landscape}</style><h1>CIFAR-10 迁移与防御评测</h1><p>' +
+    '<!doctype html><html lang="zh"><meta charset="utf-8"><title>迁移评测报告</title><style>body{margin:4%;font:14px/1.6 system-ui;color:#14213a}table{border-collapse:collapse;width:100%}th,td{padding:6px;text-align:left;border-bottom:1px solid #ddd}svg{width:100%;height:auto}section{break-inside:avoid}pre{white-space:pre-wrap}@page{size:A4 landscape}</style><h1>迁移与防御评测</h1><p>' +
       esc(record.id + " · " + $("runMeta").textContent) +
-      "</p><p>测试集，32×32 双三次插值到 224×224。有效样本要求原图与目标图回答均正确。LPIPS 使用 SqueezeNet v0.1。</p>" +
+      "</p><p>测试图片双三次插值到 224×224。有效样本要求原图与目标图回答均正确。LPIPS 使用 SqueezeNet v0.1。</p>" +
       content.innerHTML +
       "<pre>" +
       esc(record.prompt + "\n" + JSON.stringify(record.config, null, 2)) +

@@ -29,6 +29,7 @@ from settings import (
     B16,
     B32,
     BASELINES,
+    CORPORA,
     EXTRA,
     JUDGES,
     LAION,
@@ -43,6 +44,7 @@ from settings import (
     REPOS,
     ROOT,
     UPSTREAM,
+    corpus_dir,
 )
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -563,21 +565,24 @@ CORPUS = PROJECT / "data/cifar100pairs"
 
 
 class Study(BaseModel):
+    dataset: str = "cifar10"
     count: Literal[1, 10, 25, 50, 100] = 10
-    methods: list[str] = Field(min_length=1, max_length=9)
+    methods: list[str] = Field(min_length=1, max_length=len(BASELINES + OFFICIAL))
     judges: list[str] = Field(min_length=1, max_length=5)
     budgets: list[int] = Field(min_length=1, max_length=6)
     defenses: list[str] = Field(default_factory=list, max_length=3)
     backbone: Literal["B16", "B32"] = "B32"
-    steps: int = Field(10, ge=1, le=100)
+    steps: int = Field(10, ge=1, le=300)
     alpha: float = Field(1, ge=0.1, le=16)
     decay: float = Field(1, ge=0, le=1)
     seed: int = Field(2023, ge=0, le=2147483647)
 
     @model_validator(mode="after")
     def validate_grid(self):
+        if self.dataset not in CORPORA:
+            raise ValueError("未知测试集")
         for items, options in [
-            (self.methods, BASELINES),
+            (self.methods, BASELINES + OFFICIAL),
             (self.judges, JUDGES),
             (self.budgets, range(1, 33)),
             (self.defenses, ["jpeg", "resize", "median"]),
@@ -587,25 +592,47 @@ class Study(BaseModel):
         return self
 
 
+def corpus_root(dataset):
+    if dataset not in CORPORA:
+        raise HTTPException(404, "未知测试集")
+    return CORPUS if dataset == "cifar10" else corpus_dir(dataset)
+
+
+@app.get("/api/datasets")
+def datasets():
+    return {
+        key: dict(
+            name=s["name"],
+            resolution=s["resolution"],
+            labels=s["labels"],
+            ready=(corpus_root(key) / "pairs.json").exists(),
+        )
+        for key, s in CORPORA.items()
+    }
+
+
 @app.get("/api/corpus")
-def corpus():
-    path = CORPUS / "pairs.json"
+def corpus(dataset: str = "cifar10"):
+    path = corpus_root(dataset) / "pairs.json"
     if not path.exists():
         raise HTTPException(409, "请先运行 scripts/prepare_benchmark.py")
     return json.loads(path.read_text())
 
 
 @app.get("/api/corpus/{index}.png")
-def sample(index: int):
-    if index not in {r[k] for r in corpus() for k in ["src", "tgt"]}:
+def sample(index: int, dataset: str = "cifar10"):
+    if index not in {r[k] for r in corpus(dataset) for k in ["src", "tgt"]}:
         raise HTTPException(404)
-    return FileResponse(CORPUS / f"{index}.png")
+    return FileResponse(corpus_root(dataset) / f"{index}.png")
 
 
 @app.post("/api/studies", status_code=202)
 def start_study(cfg: Study):
-    corpus()
-    if not set(cfg.judges) <= {j["id"] for j in inventory()["judges"] if j["ready"]}:
+    corpus(cfg.dataset)
+    inv = inventory()
+    if any(m["name"] in cfg.methods and m["missing"] for m in inv.get("methods", [])):
+        raise HTTPException(409, "所选方法缺少必要权重或源码")
+    if not set(cfg.judges) <= {j["id"] for j in inv["judges"] if j["ready"]}:
         raise HTTPException(409, "模型未就绪")
     key = "b-" + time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
     (DATA / "studies" / key).mkdir(parents=True)
@@ -658,6 +685,7 @@ def study_file(key: str, file: str):
     return FileResponse(path, filename=None if file.endswith(".png") else file)
 
 
+app.mount("/benchmark", StaticFiles(directory=PROJECT / "docs/benchmark", check_dir=False))
 app.mount("/samples", StaticFiles(directory=ROOT / "samples"))
 app.mount("/", StaticFiles(directory=ROOT / "frontend", html=True))
 if __name__ == "__main__":

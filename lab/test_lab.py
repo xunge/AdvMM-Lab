@@ -106,6 +106,28 @@ class Extensions(unittest.TestCase):
                 self.assertEqual(len(trace), 4)
                 self.assertTrue(0 < run.metrics(src, out)["linf"] <= 3)
 
+        from study import generate_block
+
+        pairs = [dict(id=1, src=0, tgt=1), dict(id=2, src=1, tgt=0)]
+        for method in ["Gaussian", "FGSM", "MI-FGSM"]:
+
+            def run_group(group):
+                return [
+                    x.tobytes()
+                    for x in generate_block(
+                        Tiny(),
+                        [src, tgt],
+                        group,
+                        dict(seed=2023, steps=4, alpha=2, decay=1),
+                        method,
+                        8,
+                    )
+                ]
+
+            self.assertEqual(
+                run_group(pairs), run_group(pairs[:1]) + run_group(pairs[1:]), method
+            )
+
     def test_registry(self):
         from settings import EXTRA, TRANSFER
 
@@ -201,6 +223,7 @@ class API(unittest.TestCase):
         settings = dict(methods=["PGD"], judges=["intern"], budgets=[4, 8])
         for extra in [
             dict(count=0),
+            dict(dataset="../invalid"),
             dict(methods=["../bad"]),
             dict(judges=["unlisted"]),
             dict(budgets=[4, 4]),
@@ -231,6 +254,12 @@ class API(unittest.TestCase):
             self.assertIsNone(app.claim())
 
     def test_corpus_access(self):
+        self.assertTrue(
+            {"cifar10", "imagenette", "fashion_mnist", "cifar100"}
+            <= self.c.get("/api/datasets").json().keys()
+        )
+        self.assertEqual(self.c.get("/api/corpus?dataset=invalid").status_code, 404)
+        self.assertEqual(self.c.get("/api/corpus/1.png?dataset=invalid").status_code, 404)
         with patch.object(app, "CORPUS", app.DATA):
             (app.DATA / "pairs.json").write_text('[{"src":1,"tgt":2}]')
             for n in [1, 3]:

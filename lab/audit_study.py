@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PIL import Image
 from run import metrics, sha, verdict
-from study import DATASET
+from settings import corpus_dir
 
 
 def require(ok, where):
@@ -21,7 +21,8 @@ def require(ok, where):
 def audit(folder):
     data = json.loads((folder / "result.json").read_text())
     cfg = data["config"]
-    pairs = json.loads((DATASET / "pairs.json").read_text())[: cfg["count"]]
+    root = corpus_dir(cfg.get("dataset", "cifar10"))
+    pairs = json.loads((root / "pairs.json").read_text())[: cfg["count"]]
     require(
         len({r[k] for r in pairs for k in ("src", "tgt")})
         == 2 * len(pairs)
@@ -59,7 +60,7 @@ def audit(folder):
         require(r["file"] == name and math.isfinite(r["lpips"]), name)
         if name not in checks:
             path = folder / name
-            with Image.open(DATASET / f"{pair['src']}.png") as x, Image.open(path) as z:
+            with Image.open(root / f"{pair['src']}.png") as x, Image.open(path) as z:
                 checks[name] = dict(**metrics(x, z), sha256=sha(path), lpips=r["lpips"])
         require(checks[name].items() <= r.items() and r["linf"] <= r["eps"], name)
     require(not expected, "missing rows")

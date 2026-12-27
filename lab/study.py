@@ -1,4 +1,4 @@
-"""Paired, offline CIFAR-10 evaluation. Generate once, evaluate identical PNGs per model."""
+"""Paired, offline multi-dataset evaluation. Generate once, evaluate identical PNGs per model."""
 
 import csv
 import gc
@@ -13,7 +13,7 @@ from engines import Judge, Vision, baseline, device
 from perception import distance
 from PIL import Image, ImageFilter
 from run import metrics, sha, verdict, write
-from settings import BACKBONES, PROJECT
+from settings import BACKBONES, CORPORA, OFFICIAL, PROJECT, corpus_dir
 
 DATASET = PROJECT / "data/cifar100pairs"
 PROMPT = "Which object is in this image? Choose one: airplane, car, bird, cat, deer, dog, frog, horse, ship, truck. Answer with one word."
@@ -36,9 +36,9 @@ def defend(im, name):
 
 
 @torch.inference_mode()
-def predict(judge, images):
+def predict(judge, images, prompt=PROMPT):
     p = judge.processor
-    msg = [dict(role="user", content=[dict(type="image"), dict(type="text", text=PROMPT)])]
+    msg = [dict(role="user", content=[dict(type="image"), dict(type="text", text=prompt)])]
     text = p.apply_chat_template(msg, tokenize=False, add_generation_prompt=True)
     p.tokenizer.padding_side = "left"
     x = p(text=[text] * len(images), images=images, return_tensors="pt", padding=True).to(
@@ -53,11 +53,87 @@ def predict(judge, images):
     ]
 
 
+def generate_block(enc, inputs, group, cfg, method, eps):
+    """Independent image gradients, per-sample normalization and deterministic noise."""
+    if method in OFFICIAL:
+        import tempfile
+
+        from official import generate
+
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            for key in ("src", "tgt"):
+                (d / key).mkdir()
+                for pair in group:
+                    inputs[pair[key]].save(d / key / f"{pair['id']:03}.png")
+            generate(
+                method,
+                d / "src",
+                d / "tgt",
+                d / "out",
+                eps,
+                cfg["steps"],
+                cfg["seed"],
+                cfg["alpha"],
+            )
+            for pair in group:
+                with Image.open(d / "out" / f"{pair['id']:03}.png") as im:
+                    yield im.convert("RGB")
+        return
+    from engines import image, tensor
+
+    if len(group) < 2 or method not in ("FGSM", "MI-FGSM", "Gaussian"):
+        for pair in group:
+            torch.manual_seed(cfg["seed"] + pair["id"])
+            yield baseline(
+                enc,
+                inputs[pair["src"]],
+                inputs[pair["tgt"]],
+                method,
+                eps,
+                cfg["steps"],
+                cfg["alpha"],
+                cfg["decay"],
+            )[0]
+        return
+    x = torch.cat([tensor(inputs[p["src"]]) for p in group])
+    radius = eps / 255
+    if method == "Gaussian":
+        noise = []
+        for pair in group:
+            torch.manual_seed(cfg["seed"] + pair["id"])
+            noise.append(torch.randn_like(x[:1]))
+        z = (x + (torch.cat(noise) * radius / 2).clamp(-radius, radius)).clamp(0, 1)
+    else:
+        goal = enc(torch.cat([tensor(inputs[p["tgt"]]) for p in group]))[0]
+        z = x.clone()
+        momentum = 0
+        for _ in range(1 if method == "FGSM" else cfg["steps"]):
+            z.requires_grad_()
+            grad = torch.autograd.grad(-(enc(z)[0] * goal).sum(), z)[0]
+            if method == "MI-FGSM":
+                momentum = cfg["decay"] * momentum + grad / grad.abs().mean(
+                    (1, 2, 3), keepdim=True
+                ).clamp_min(1e-12)
+                grad = momentum
+            step = radius if method == "FGSM" else cfg["alpha"] / 255
+            z = (x + (z.detach() - step * grad.sign() - x).clamp(-radius, radius)).clamp(0, 1)
+    for output in z.split(1):
+        yield image(output)
+
+
 def run(folder, cfg):
     folder.mkdir(parents=True, exist_ok=True)
-    pairs = json.loads((DATASET / "pairs.json").read_text())[: cfg["count"]]
+    dataset = cfg.get("dataset", "cifar10")
+    root = DATASET if dataset == "cifar10" else corpus_dir(dataset)
+    prompt = (
+        "Which object is in this image? Choose one: "
+        + ", ".join(CORPORA[dataset]["labels"])
+        + ". Answer with one word."
+    )
+    pairs = json.loads((root / "pairs.json").read_text())[: cfg["count"]]
     inputs = {
-        n: Image.open(DATASET / f"{n}.png").convert("RGB")
+        n: Image.open(root / f"{n}.png").convert("RGB")
         for r in pairs
         for n in (r["src"], r["tgt"])
     }
@@ -72,7 +148,7 @@ def run(folder, cfg):
             dict(
                 id=folder.name,
                 config=cfg,
-                prompt=PROMPT,
+                prompt=prompt,
                 status=status,
                 current=current,
                 total=total,
@@ -83,32 +159,37 @@ def run(folder, cfg):
 
     total = len(pairs) * len(cfg["methods"]) * len(cfg["budgets"])
     save("生成与质量测量", 0, total)
-    enc = Vision(BACKBONES[cfg["backbone"]])
-    for pair in pairs:
-        x, y = inputs[pair["src"]], inputs[pair["tgt"]]
+    enc = (
+        Vision(BACKBONES[cfg["backbone"]])
+        if set(cfg["methods"]) - set(OFFICIAL) - {"Gaussian"}
+        else None
+    )
+    for start_i in range(0, len(pairs), 20):
+        group = pairs[start_i : start_i + 20]
         for m in cfg["methods"]:
             for eps in cfg["budgets"]:
-                torch.manual_seed(cfg["seed"] + pair["id"])
-                out, _ = baseline(enc, x, y, m, eps, cfg["steps"], cfg["alpha"], cfg["decay"])
-                f = folder / f"{pair['id']}-{m}-{eps}.png"
-                out.save(f)
-                z = Image.open(f).convert("RGB")
-                measured = metrics(x, z)
-                if measured["linf"] > eps:
-                    raise ValueError("扰动超限")
-                samples.append(
-                    dict(
-                        **pair,
-                        method=m,
-                        eps=eps,
-                        file=f.name,
-                        sha256=sha(f),
-                        lpips=distance(x, z),
-                        **measured,
+                for pair, out in zip(
+                    group, generate_block(enc, inputs, group, cfg, m, eps), strict=True
+                ):
+                    x = inputs[pair["src"]]
+                    f = folder / f"{pair['id']}-{m}-{eps}.png"
+                    out.save(f)
+                    z = Image.open(f).convert("RGB")
+                    measured = metrics(x, z)
+                    if measured["linf"] > eps:
+                        raise ValueError("扰动超限")
+                    samples.append(
+                        dict(
+                            **pair,
+                            method=m,
+                            eps=eps,
+                            file=f.name,
+                            sha256=sha(f),
+                            lpips=distance(x, z),
+                            **measured,
+                        )
                     )
-                )
-        if pair["id"] % 5 == 0:
-            save("生成与质量测量", len(samples), total)
+                save("生成与质量测量", len(samples), total)
     del enc
     gc.collect()
     torch.cuda.empty_cache()
@@ -117,7 +198,7 @@ def run(folder, cfg):
     for model in cfg["judges"]:
         save("加载 " + model, progress, total)
         judge = Judge(model)
-        size = {"smol": 2, "intern": 8, "qwen3": 1}.get(model, 8)
+        size = {"smol": 2, "intern": 8, "qwen3": 1}.get(model, 24)
         for defense in ["raw", *cfg["defenses"]]:
             answers = {}
             items = [*inputs, *[s["file"] for s in samples]]
@@ -133,7 +214,7 @@ def run(folder, cfg):
                     )
                     for k in keys
                 ]
-                predictions = predict(judge, ims)
+                predictions = predict(judge, ims, prompt)
                 for key, answer in zip(keys, predictions, strict=True):
                     answers[key] = answer
                     if key in lookup:
@@ -151,7 +232,7 @@ def run(folder, cfg):
                             )
                         )
                 progress += len(keys)
-                if i % (size * 4) == 0:
+                if i % (size * 4) == 0 or i + size >= len(items):
                     save(model + " / " + defense, progress, total)
         del judge
         gc.collect()

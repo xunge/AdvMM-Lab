@@ -1,0 +1,149 @@
+[
+  {
+    "id": "20261227-151914-bb3f04f5",
+    "config": {
+      "dataset": "cifar10",
+      "count": 100,
+      "methods": [
+        "Gaussian",
+        "FGSM",
+        "MI-FGSM"
+      ],
+      "judges": [
+        "qwen3_2b",
+        "qwen25"
+      ],
+      "defenses": [
+        "jpeg"
+      ],
+      "budgets": [
+        8,
+        16
+      ],
+      "steps": 10,
+      "seed": 2023,
+      "backbone": "B32",
+      "alpha": 2,
+      "decay": 1
+    },
+    "prompt": "Which object is in this image? Choose one: airplane, car, bird, cat, deer, dog, frog, horse, ship, truck. Answer with one word.",
+    "seconds": 266
+  },
+  {
+    "id": "20261227-151928-a228fe2d",
+    "config": {
+      "dataset": "fashion_mnist",
+      "count": 100,
+      "methods": [
+        "Gaussian",
+        "FGSM",
+        "MI-FGSM"
+      ],
+      "judges": [
+        "qwen3_2b",
+        "qwen25"
+      ],
+      "defenses": [
+        "jpeg"
+      ],
+      "budgets": [
+        8,
+        16
+      ],
+      "steps": 10,
+      "seed": 2023,
+      "backbone": "B32",
+      "alpha": 2,
+      "decay": 1
+    },
+    "prompt": "Which object is in this image? Choose one: tshirt, trousers, pullover, dress, coat, sandal, shirt, sneaker, bag, boot. Answer with one word.",
+    "seconds": 249
+  },
+  {
+    "id": "20261227-152039-9804b5ed",
+    "config": {
+      "dataset": "imagenette",
+      "count": 10,
+      "methods": [
+        "M-Attack",
+        "FOA-Attack",
+        "AnyAttack"
+      ],
+      "judges": [
+        "qwen3_2b",
+        "qwen25"
+      ],
+      "defenses": [],
+      "budgets": [
+        16
+      ],
+      "steps": 20,
+      "seed": 2023,
+      "backbone": "B32",
+      "alpha": 1,
+      "decay": 1
+    },
+    "prompt": "Which object is in this image? Choose one: fish, dog, cassette, chainsaw, church, horn, truck, pump, golfball, parachute. Answer with one word.",
+    "seconds": 602
+  },
+  {
+    "id": "20261227-152343-10989b5e",
+    "config": {
+      "dataset": "cifar100",
+      "count": 100,
+      "methods": [
+        "Gaussian",
+        "FGSM",
+        "MI-FGSM"
+      ],
+      "judges": [
+        "qwen3_2b",
+        "qwen25"
+      ],
+      "defenses": [
+        "jpeg"
+      ],
+      "budgets": [
+        8,
+        16
+      ],
+      "steps": 10,
+      "seed": 2023,
+      "backbone": "B32",
+      "alpha": 2,
+      "decay": 1
+    },
+    "prompt": "Which object is in this image? Choose one: apple, bicycle, bus, butterfly, chair, clock, elephant, mountain, sunflower, tiger. Answer with one word.",
+    "seconds": 259
+  },
+  {
+    "id": "20261227-152346-1e818981",
+    "config": {
+      "dataset": "imagenette",
+      "count": 100,
+      "methods": [
+        "Gaussian",
+        "FGSM",
+        "MI-FGSM"
+      ],
+      "judges": [
+        "qwen3_2b",
+        "qwen25"
+      ],
+      "defenses": [
+        "jpeg"
+      ],
+      "budgets": [
+        8,
+        16
+      ],
+      "steps": 10,
+      "seed": 2023,
+      "backbone": "B32",
+      "alpha": 2,
+      "decay": 1
+    },
+    "prompt": "Which object is in this image? Choose one: fish, dog, cassette, chainsaw, church, horn, truck, pump, golfball, parachute. Answer with one word.",
+    "seconds": 351
+  }
+]

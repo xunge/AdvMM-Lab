@@ -46,3 +46,11 @@ BASELINES = ["FGSM", "PGD", "MI-FGSM", "Gaussian"]
 TRANSFER = ["DI-FGSM", "TI-FGSM", "NI-FGSM", "BSR-CLIP", "V-Align"]
 BASELINES += TRANSFER
 METHODS = OFFICIAL + ["M-single", "FOA-single", "AnyAttack-mini"] + BASELINES
+
+CORPORA = json.loads((ROOT / "corpora.json").read_text())
+
+
+def corpus_dir(key):
+    if key not in CORPORA:
+        raise ValueError(key)
+    return PROJECT / "data" / ("cifar100pairs" if key == "cifar10" else key + "-pairs")

@@ -151,6 +151,22 @@ class API(unittest.TestCase):
         (d / "FOA-Attack.log").write_text("Attack progress: 15%| 45/300 [00:33<01:36]")
         self.assertEqual(app.info(key)["progress"]["current"], 45)
 
+    def test_review_bound_to_output(self):
+        key = self.enqueue()
+        path = app.RUNS / key
+        path.mkdir()
+        artifact = path / "result.json"
+        artifact.write_text(json.dumps(dict(rows=[dict(method="AnyAttack", sha256="a" * 64)])))
+        original = artifact.read_bytes()
+        url = "/api/jobs/" + key + "/review"
+        body = dict(method="AnyAttack", digest="b" * 64, visibility="明显")
+        self.assertEqual(self.c.post(url, json=body).status_code, 409)
+        body["digest"] = "a" * 64
+        self.assertEqual(self.c.post(url, json=body).status_code, 200)
+        self.assertEqual(app.info(key)["rows"][0]["visibility"], "明显")
+        self.assertIn(key, self.c.get("/api/reviews.csv").text)
+        self.assertEqual(artifact.read_bytes(), original)
+
     def test_artifact_rules(self):
         key = self.enqueue()
         root = app.RUNS / key

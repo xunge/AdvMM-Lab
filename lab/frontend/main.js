@@ -336,6 +336,37 @@ function render() {
   ]
     .map(([n, v]) => "<div><small>" + n + "</small><b>" + esc(v) + "</b></div>")
     .join("");
+  $("review").innerHTML =
+    item && item.visibility
+      ? '<div class="bar"><small>人工复核 · 扰动是否明显？</small><select id="visibility" aria-label="扰动可见性">' +
+        ["待复核", "不明显", "明显", "不确定"]
+          .map(
+            (v) =>
+              "<option " +
+              (item.visibility === v ? "selected" : "") +
+              ">" +
+              v +
+              "</option>",
+          )
+          .join("") +
+        "</select></div>"
+      : "";
+  if ($("visibility"))
+    $("visibility").onchange = async (e) => {
+      try {
+        const res = await api("jobs/" + r.id + "/review", {
+          method: item.method,
+          digest: item.sha256,
+          visibility: e.target.value,
+        });
+        item.visibility = res.visibility;
+        notice("复核已保存，自动判定与原始报告保持不变。");
+        await refresh();
+      } catch (err) {
+        notice(err.message);
+        render();
+      }
+    };
   $("actions").innerHTML =
     action(r) + "<small>" + esc(r.prompt || r.methods.join(" / ")) + "</small>";
   $("downloads").innerHTML = ["results.csv", "result.json", "report.html"]
@@ -438,7 +469,15 @@ function compare() {
         m.startsWith("Any") ? "—" : r.steps,
         r.device || "—",
       ].join("|");
-      if (!group.has(key)) group.set(key, { n: 0, hit: 0, all: 0, sum: 0 });
+      if (!group.has(key))
+        group.set(key, {
+          n: 0,
+          hit: 0,
+          all: 0,
+          sum: 0,
+          reviewed: 0,
+          obvious: 0,
+        });
       const g = group.get(key),
         x = r.rows?.find((v) => v.method === m);
       g.all++;
@@ -446,6 +485,8 @@ function compare() {
         g.n++;
         g.hit += +(x.status === "命中");
         g.sum += x.ssim;
+        g.reviewed += +(!!x.visibility && x.visibility !== "待复核");
+        g.obvious += +(x.visibility === "明显");
       }
     }
   }
@@ -462,6 +503,7 @@ function compare() {
         "命中",
         "命中率",
         "平均 SSIM",
+        "明显 / 已复核",
       ],
       Array.from(group, ([k, g]) => [
         ...k.split("|").map(esc),
@@ -470,9 +512,10 @@ function compare() {
         g.hit,
         g.n ? ((g.hit * 100) / g.n).toFixed(1) + "%" : "—",
         g.n ? (g.sum / g.n).toFixed(4) : "—",
+        g.reviewed ? g.obvious + " / " + g.reviewed : "—",
       ]),
     ) +
-    "</div><p>未进行论文 GPTScore 评分，不与论文成功率直接比较。</p>";
+    "</div><p>未进行论文 GPTScore 评分，不与论文成功率直接比较。</p><a href='/api/reviews.csv' download>下载人工复核记录 ↓</a>";
 }
 function devices() {
   const gpu = env.gpu.map((l) => l.split(",").map((x) => x.trim()));

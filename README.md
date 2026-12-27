@@ -74,3 +74,7 @@ CUDA_VISIBLE_DEVICES='' ./lab/local.sh -m unittest -v
 - GET /api/jobs 返回摘要。GET /api/jobs/{id} 返回原始追踪数据。
 - POST /api/jobs/{id}/cancel 与 /retry 控制任务。
 - GET /api/jobs/{id}/files/{name} 仅允许该任务下的 PNG 和指定报告。
+
+## 人工复核
+
+算法页按输出图切换。工作台可为每张输出记录「不明显」「明显」「不确定」或恢复「待复核」。记录按任务、方法和 PNG 摘要关联，保存在 SQLite，独立于模型自动判定。算法对比页可下载 [人工复核 CSV](http://127.0.0.1:8765/api/reviews.csv)。原始实验报告不会被回写。目标类别命中不能证明扰动在人眼看来不可见。

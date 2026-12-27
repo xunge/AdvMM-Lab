@@ -1,6 +1,7 @@
 """Local, single-worker FastAPI platform. The request handler never loads the models."""
 
 import base64
+import csv
 import io
 import json
 import os
@@ -15,9 +16,10 @@ import time
 import uuid
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field, model_validator
@@ -102,6 +104,9 @@ def init():
     with db() as c:
         c.execute(
             "CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,state TEXT,config TEXT,created REAL)"
+        )
+        c.execute(
+            "CREATE TABLE IF NOT EXISTS reviews(job TEXT, method TEXT, digest TEXT, visibility TEXT,updated REAL, PRIMARY KEY(job,method,digest))"
         )
         c.execute("UPDATE jobs SET state='interrupted' WHERE state IN ('running','stopping')")
 
@@ -314,10 +319,17 @@ def info(key):
     check_id(key)
     with db() as c:
         row = c.execute("select * from jobs where id=?", (key,)).fetchone()
+        judgments = {
+            (r["method"], r["digest"]): r["visibility"]
+            for r in c.execute("SELECT * FROM reviews WHERE job=?", (key,))
+        }
     file = RUNS / key / "result.json"
     if not row and not file.exists():
         raise HTTPException(404, "记录不存在")
     data = json.loads(file.read_text()) if file.exists() else json.loads(row["config"])
+    for sample in data.get("rows", []):
+        if "sha256" in sample:
+            sample["visibility"] = judgments.get((sample["method"], sample["sha256"]), "待复核")
     data.update(id=key, state=row["state"] if row else "archived")
     data["artifacts"] = [f.name for f in file.parent.glob("*") if FILES.fullmatch(f.name)]
     if data["state"] == "running":
@@ -359,6 +371,42 @@ def submit(cfg: Config):
 @app.get("/api/jobs/{key}")
 def detail(key: str):
     return info(key)
+
+
+class Review(BaseModel):
+    method: str
+    digest: str = Field(pattern="^[a-f0-9]{64}$")
+    visibility: Literal["待复核", "不明显", "明显", "不确定"]
+
+
+@app.post("/api/jobs/{key}/review")
+def review(key: str, body: Review):
+    data = info(key)
+    if not any(
+        s.get("method") == body.method and s.get("sha256") == body.digest
+        for s in data.get("rows", [])
+    ):
+        raise HTTPException(409, "当前图像与复核记录不匹配")
+    with db() as c:
+        c.execute(
+            "INSERT OR REPLACE INTO reviews VALUES(?,?,?,?,?)",
+            (key, body.method, body.digest, body.visibility, time.time()),
+        )
+    return {"visibility": body.visibility}
+
+
+@app.get("/api/reviews.csv")
+def reviews():
+    data = io.StringIO()
+    writer = csv.writer(data)
+    writer.writerow(["job", "method", "sha256", "visibility", "updated_unix"])
+    with db() as c:
+        writer.writerows(c.execute("select * from reviews order by updated desc"))
+    return Response(
+        content=data.getvalue().encode("utf-8-sig"),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=reviews.csv"},
+    )
 
 
 @app.post("/api/jobs/{key}/cancel")

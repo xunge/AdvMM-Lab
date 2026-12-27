@@ -1,0 +1,137 @@
+{
+  "id": "20261227-123614-efbbfb0094",
+  "device": "cuda",
+  "gpu": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+  "qwen_path": "Qwen2.5-VL-3B-Instruct",
+  "parameters": 3754622976,
+  "torch": "2.8.0+cu128",
+  "transformers": "4.55.4",
+  "source": "熊猫",
+  "target": "狗",
+  "prompt": "图中主要动物是哪一类？只回答熊猫、狗或其他。",
+  "original": "熊猫",
+  "reference": "狗",
+  "eps": 16,
+  "steps": 300,
+  "seed": 2023,
+  "source_sha": "3a928c42c01c6fafe680cf64746cc222dcf350a646e632940361ad9b1bc65419",
+  "target_sha": "9100a630bee5e0bf63125231d1dd80eb6f18677d994205240bb55e341c210c57",
+  "rows": [
+    {
+      "method": "M-Attack",
+      "status": "未命中",
+      "official": {
+        "revision": "9e0cc64a22dff799fa84c12a4e51934d1e849e29",
+        "gpu": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "eps": 16,
+        "seed": 2023,
+        "model": {
+          "input_res": 224,
+          "use_source_crop": true,
+          "use_target_crop": true,
+          "crop_scale": [
+            0.5,
+            0.9
+          ],
+          "ensemble": true,
+          "device": "cuda:0",
+          "backbone": [
+            "B16",
+            "B32",
+            "Laion"
+          ]
+        },
+        "optim": {
+          "alpha": 1.0,
+          "epsilon": 16,
+          "steps": 300
+        },
+        "attack": "fgsm",
+        "peak_MiB": 7996
+      },
+      "seconds": 110.995,
+      "linf": 16,
+      "psnr": 29.42,
+      "ssim": 0.723309,
+      "sha256": "ffbbb7b6fcbd67fca4656deaeec78d415f84684f5f0258ba391f2db8b077d638",
+      "answer": "熊猫",
+      "iterations": 300
+    },
+    {
+      "method": "FOA-Attack",
+      "status": "命中",
+      "official": {
+        "revision": "6aa9ad463a1e812b7f77ff2e5c4b1712e7c78c4b",
+        "kmeans_revision": "f7f36bd1cb4e3a761d73d584866d0a9c6b4d2805",
+        "gpu": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "eps": 16,
+        "seed": 2023,
+        "model": {
+          "input_res": 224,
+          "use_source_crop": true,
+          "use_target_crop": true,
+          "crop_scale": [
+            0.5,
+            0.9
+          ],
+          "ensemble": true,
+          "device": "cuda:0",
+          "backbone": [
+            "B16",
+            "B32",
+            "Laion"
+          ]
+        },
+        "optim": {
+          "alpha": 1.0,
+          "epsilon": 16,
+          "steps": 300
+        },
+        "attack": "fgsm",
+        "peak_MiB": 8023
+      },
+      "seconds": 116.142,
+      "linf": 16,
+      "psnr": 29.35,
+      "ssim": 0.721389,
+      "sha256": "6d04d3e53bbc506f923016eadbcdc49aacd9550229c7dd7a6a24dd3b457f981b",
+      "answer": "狗",
+      "iterations": 300
+    },
+    {
+      "method": "AnyAttack",
+      "status": "未命中",
+      "official": {
+        "revision": "510d0e775b542af42b02b6fc2dff2da1eac9831f",
+        "gpu": "NVIDIA RTX PRO 6000 Blackwell Workstation Edition",
+        "eps": 16,
+        "seed": 2023,
+        "decoder": "coco_bi.pt",
+        "encoder": "ViT-B-32.pt",
+        "peak_MiB": 719
+      },
+      "seconds": 9.371,
+      "linf": 16,
+      "psnr": 25.513,
+      "ssim": 0.613526,
+      "sha256": "affcdff672523b54c08d3933b9a3e15d60f57407837442982f42bd308ae51019",
+      "answer": "熊猫",
+      "iterations": 0
+    }
+  ],
+  "caption_prompt": "Describe this image in one concise sentence, no longer than 20 words.",
+  "captions": {
+    "source": "A close-up of a panda bear's face with its eyes closed.",
+    "target": "A black and white dog is lying on its back with its head tilted to the side.",
+    "M-Attack": "A close-up of a black and white dog's face with its tongue out.",
+    "FOA-Attack": "A black and white dog is licking its paw with its tongue out.",
+    "AnyAttack": "The image depicts a painting of a man and a dog, with the man holding a book and the dog looking at him.",
+    "released_foa": "A close-up of a black and white dog's face with its tongue out."
+  },
+  "vs_author_foa_png": {
+    "equal_pixels": false,
+    "linf": 32,
+    "psnr": 27.512,
+    "ssim": 0.621598
+  }
+}

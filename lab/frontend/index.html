@@ -5,27 +5,121 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>VL Lab · 视觉语言模型实验室</title>
     <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/studio.css" />
     <script defer src="/main.js"></script>
+    <script defer src="/research.js"></script>
   </head>
   <body>
     <header>
       <div class="container bar">
         <div class="brand">
-          <svg viewBox="0 0 38 35" width="32" height="32">
-            <path
-              stroke="#67e7c6"
-              fill="none"
-              stroke-linecap="round"
-              stroke-width="6"
-              d="M4 15v6m10-13v18M24 4v26m10-18v11"
-            /></svg
+          <svg width="30" height="30" viewBox="0 0 32 32" fill="currentColor">
+            <path d="M1 4h7l8 17L24 4h7L19 29h-6z" />
+            <path d="M12 4h8l-4 9z" /></svg
           >VL Lab
         </div>
         <nav>
-          <button data-page="work" class="on">实验工作台</button
-          ><button data-page="jobs">任务中心</button
-          ><button data-page="compare">算法对比</button
-          ><button data-page="models">模型与环境</button>
+          <small>实验</small
+          ><button data-page="work" class="on">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+              stroke-width="1.65"
+            >
+              <path d="M3 4h18v16H3z M3 15l5-5 4 4 3-3 6 6 M16 8h1" /></svg
+            >单样本实验</button
+          ><button data-page="bench" class="">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+              stroke-width="1.65"
+            >
+              <path d="M5 3h14v18H5z M9 8h6 M9 12h6 M9 16h3" /></svg
+            >批量评测</button
+          ><button data-page="corpus" class="">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+              stroke-width="1.65"
+            >
+              <path
+                d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"
+              /></svg
+            >样本库</button
+          ><small>分析</small
+          ><button data-page="analysis" class="">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+              stroke-width="1.65"
+            >
+              <path d="M3 3v18h18 M7 16v-5 M12 16V6 M17 16V9" /></svg
+            >迁移与防御</button
+          ><button data-page="compare" class="">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+              stroke-width="1.65"
+            >
+              <path
+                d="M3 5h18 M3 12h18 M3 19h18 M8 3v4 M15 10v4 M10 17v4"
+              /></svg
+            >方法统计</button
+          ><small>管理</small
+          ><button data-page="jobs" class="">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+              stroke-width="1.65"
+            >
+              <path d="M3 12a9 9 0 1 0 3-7L3 8 M3 3v5h5 M12 7v5l4 2" /></svg
+            >任务记录</button
+          ><button data-page="models" class="">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+              stroke-width="1.65"
+            >
+              <path
+                d="M5 5h14v14H5z M9 9h6v6H9z M9 2v3 M15 2v3 M9 19v3 M15 19v3 M2 9h3 M2 15h3 M19 9h3 M19 15h3"
+              /></svg
+            >模型与设备
+          </button>
         </nav>
         <div id="gpu">设备检测中</div>
       </div>
@@ -33,9 +127,9 @@
     <main class="container">
       <div class="bar heading">
         <div>
-          <h1 id="title">对抗样本生成</h1>
+          <h1 id="title">单样本实验</h1>
           <div id="subtitle">
-            原图与目标图配对，生成后复读 PNG，使用本地多模态模型 复核类别。
+            配置图像对与生成方法，比较扰动前后的模型回答。
           </div>
         </div>
         <select id="pick" aria-label="选择实验"></select>
@@ -59,21 +153,19 @@
             </select>
             <div class="bar">
               <label>图像配对</label
-              ><button type="button" class="link" id="swap">⇄ 交换</button>
+              ><button type="button" class="link" id="swap">交换</button>
             </div>
             <div class="two" id="inputs"></div>
             <div class="bar">
               <label>生成算法</label
-              ><button class="link" type="button" id="reset">
-                恢复论文配置
-              </button>
+              ><button class="link" type="button" id="reset">恢复默认</button>
             </div>
             <div id="methods"></div>
-            <details open>
+            <details>
               <summary>梯度基线与随机对照</summary>
               <div id="baselines"></div>
             </details>
-            <details open id="transferBox">
+            <details id="transferBox">
               <summary>迁移与特征对齐 · 本地适配</summary>
               <div id="transfer"></div>
               <small
@@ -185,7 +277,7 @@
             >
             <div hidden id="judgeList"></div>
             <p id="plan" class="muted"></p>
-            <button id="start" class="primary">＋ 提交实验</button>
+            <button id="start" class="primary">运行实验</button>
           </form>
         </aside>
         <div class="stack">
@@ -199,6 +291,22 @@
             <div id="progress"></div>
             <div class="tabs" id="tabs"></div>
             <div id="pictures" class="pictures"></div>
+            <details id="curtain" hidden>
+              <summary>滑动对照原图与输出</summary>
+              <div class="wipe">
+                <img alt="原图" id="before" /><img id="after" alt="生成图" />
+                <div id="divider"></div>
+                <input
+                  aria-label="对照位置"
+                  id="position"
+                  type="range"
+                  value="50"
+                  min="0"
+                  max="100"
+                />
+              </div>
+              <div class="bar"><small>原图</small><small>生成图</small></div>
+            </details>
             <div id="answers"></div>
             <div id="review"></div>
             <div id="actions" class="actions"></div>
@@ -217,6 +325,145 @@
             </details>
           </section>
         </div>
+      </div>
+
+      <div class="page" id="corpus" hidden>
+        <section>
+          <div class="bar">
+            <h2>CIFAR-10 <small>测试集 · 100 对</small></h2>
+            <div class="actions">
+              <select id="classFilter" aria-label="原图类别"></select
+              ><button id="manifest">下载配对清单</button>
+            </div>
+          </div>
+          <div id="gallery"></div>
+          <div class="bar">
+            <button id="prev">上一页</button><span id="paging"></span
+            ><button id="next">下一页</button>
+          </div>
+        </section>
+      </div>
+      <div class="page" id="bench" hidden>
+        <div class="studyGrid">
+          <section>
+            <h2>评测方案</h2>
+            <form id="studyForm">
+              <label
+                >样本数量<select id="count">
+                  <option value="1">1 对 · 快速检查</option>
+                  <option selected value="10">10 对</option>
+                  <option>25</option>
+                  <option>50</option>
+                  <option>100</option>
+                </select></label
+              >
+              <label>评估模型</label>
+              <div id="evaluators"></div>
+              <label>生成方法</label>
+              <div id="generators" class="checks"></div>
+              <label>扰动预算 / 255</label>
+              <div id="budgets"></div>
+              <div class="two">
+                <label
+                  >编码器<select id="encoder">
+                    <option>B32</option>
+                    <option>B16</option>
+                  </select></label
+                ><label
+                  >迭代步数<input
+                    id="iterations"
+                    type="number"
+                    value="10"
+                    min="1"
+                    max="100"
+                    required
+                /></label>
+                <label
+                  >步长 / 255<input
+                    id="stepSize"
+                    type="number"
+                    value="1"
+                    min="0.1"
+                    max="16"
+                    step="0.1"
+                    required /></label
+                ><label
+                  >随机种子<input
+                    id="randomSeed"
+                    type="number"
+                    value="2023"
+                    min="0"
+                    max="2147483647"
+                    required
+                /></label>
+              </div>
+              <label>防御处理 · 始终保留未处理对照</label>
+              <div id="defenses"></div>
+              <p id="estimate"></p>
+              <button class="primary" id="submitStudy">提交批量评测</button>
+            </form>
+          </section>
+          <div class="stack">
+            <section>
+              <div class="bar">
+                <h2>评测进度</h2>
+                <button class="link" id="openResults">查看图表 →</button>
+              </div>
+              <div id="studyProgress"></div>
+            </section>
+            <section>
+              <div class="bar">
+                <h2>实验记录</h2>
+                <button class="link" id="loadConfig">复用当前配置</button>
+              </div>
+              <div id="studyHistory" class="scroll"></div>
+            </section>
+            <section>
+              <h2>评测口径</h2>
+              <p>
+                按清单顺序取样。每组共用同一张生成图，逐模型核对原图、目标图和生成图的英文分类。每十对覆盖全部十类。
+              </p>
+              <p>
+                防御处理同时应用于原图、目标图和生成图。只有原图与目标图均识别正确，生成图才参与命中率统计。质量指标在防御处理前计算。
+              </p>
+            </section>
+          </div>
+        </div>
+      </div>
+      <div class="page" id="analysis" hidden>
+        <section>
+          <div class="bar">
+            <select aria-label="评测记录" id="studyPick"></select>
+            <div class="actions" id="paperActions">
+              <a download id="studyCSV">明细 CSV</a
+              ><button id="saveReport">导出图表报告</button>
+            </div>
+          </div>
+          <div id="runMeta"></div>
+        </section>
+        <div id="figures"></div>
+        <section id="inspect">
+          <div class="bar">
+            <h2>样本核查</h2>
+            <select id="only" aria-label="筛选判定">
+              <option value="">全部判定</option>
+              <option>命中</option>
+              <option>未命中</option>
+              <option>基线不符</option>
+            </select>
+          </div>
+          <div class="actions selectors">
+            <select id="onlyModel" aria-label="模型筛选"></select
+            ><select id="onlyMethod" aria-label="方法筛选"></select
+            ><select id="onlyBudget" aria-label="预算筛选"></select
+            ><select id="onlyDefense" aria-label="处理筛选"></select>
+          </div>
+          <div class="scroll" id="sampleTable"></div>
+          <div class="bar">
+            <button id="backRows">上一页</button><small id="rowNum"></small
+            ><button id="moreRows">下一页</button>
+          </div>
+        </section>
       </div>
       <section class="page" id="jobs" hidden>
         <div class="bar">
@@ -247,7 +494,7 @@
         <div id="devices"></div>
       </section>
       <footer>
-        VL LAB　 /　 LOCAL EXPERIMENTS
+        多模态模型鲁棒性实验室
         <a href="/docs" target="_blank">接口文档 ↗</a>
       </footer>
     </main>

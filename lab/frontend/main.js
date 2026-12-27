@@ -12,10 +12,13 @@ const state = {
   archived: "历史记录",
 };
 const names = {
-  work: [
-    "对抗样本生成",
-    "原图与目标图配对，生成后复读 PNG，使用本地多模态模型 复核类别。",
+  bench: ["批量评测", "在同一组图像上比较生成方法、模型和防御处理。"],
+  corpus: [
+    "样本库",
+    "原始尺寸 32 × 32，双三次插值至 224 × 224。每类各有 10 张原图和 10 张目标图。",
   ],
+  analysis: ["迁移与防御", "按模型和扰动预算检查命中率、感知距离与防御效果。"],
+  work: ["单样本实验", "配置图像对与生成方法，比较扰动前后的模型回答。"],
   jobs: ["任务中心", "单卡串行执行。重试保留原始记录，创建独立任务。"],
   compare: [
     "算法对比",
@@ -69,6 +72,7 @@ function show(p) {
   $("subtitle").textContent = names[p][1];
   $("pick").hidden = p !== "work";
   notice();
+  window.dispatchEvent(new Event("pagechange"));
 }
 document.querySelectorAll("nav button").forEach(
   (el) =>
@@ -225,6 +229,9 @@ function apply(config, methods) {
     "#form input[type=checkbox]:not(#judgeList input)",
   ))
     el.checked = !el.disabled && methods.includes(el.value);
+  $("transferBox").open = !!$("transfer").querySelector(":checked");
+  $("baselines").parentElement.open =
+    !!$("baselines").querySelector(":checked");
   $("ablation").open = !!$("lite").querySelector(":checked");
   $("sweep").value = "";
   plan();
@@ -446,7 +453,7 @@ async function tracePlot(r, item) {
     lo.toFixed(3) +
     " – " +
     hi.toFixed(3) +
-    '</small></div><svg viewBox="0 0 720 100" width="100%" role="img" aria-label="逐步局部相似度"><path d="M0 10H720M0 50H720M0 90H720" stroke="#dfe8ec"/><polyline fill="none" stroke="#00786b" stroke-width="1.8" points="' +
+    '</small></div><svg viewBox="0 0 720 100" width="100%" role="img" aria-label="逐步局部相似度"><path d="M0 10H720M0 50H720M0 90H720" stroke="#dfe8ec"/><polyline fill="none" stroke="#3156cc" stroke-width="1.8" points="' +
     points +
     '"/></svg><small>各方法损失定义不同，曲线仅用于检查本次迭代。</small>';
 }
@@ -527,6 +534,11 @@ function render() {
         '"></figure>',
     )
     .join("");
+  $("curtain").hidden = !item;
+  if (item) {
+    $("before").src = link(r, "source.png");
+    $("after").src = link(r, item.method + ".png");
+  }
   $("answers").innerHTML = [
     ["原图回答", r.original],
     ["目标图回答", r.reference],
@@ -580,12 +592,21 @@ function render() {
     .join("");
   $("results").innerHTML = rows.length
     ? table(
-        ["方法", "回答", "判定", "L∞ /255", "PSNR (dB)", "SSIM", "生成 (s)"],
+        [
+          "方法",
+          "回答",
+          "判定",
+          "L∞ /255",
+          "PSNR (dB)",
+          "SSIM",
+          "LPIPS",
+          "生成 (s)",
+        ],
         rows.map((x) => [
           esc(x.method),
           esc(x.answer),
           tag(x.status, x.status !== "命中"),
-          ...["linf", "psnr", "ssim", "seconds"].map((k) => esc(x[k])),
+          ...["linf", "psnr", "ssim", "lpips", "seconds"].map((k) => esc(x[k])),
         ]),
       )
     : "等待生成结果";

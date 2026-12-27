@@ -2,6 +2,12 @@
 
 本地评估支持 Qwen2.5-VL-3B、Qwen3-VL-32B、Qwen3-VL-2B、InternVL3-1B 和 SmolVLM-500M。参见[新增算法调研、模型清单及验证](docs/transfer.md)。工作台支持图像配对、三种官方生成方法、单卡队列、结果复核、统计与报告导出。示例任务为动物类别问答。生成阶段使用作者代码，评估阶段只调用本地模型。
 
+## 百组评测与论文图表
+
+[评测流程及结果](docs/benchmark/README.md) · [离线报告](docs/benchmark/report.html) · [样本配对](docs/benchmark/pairs.json) · [逐条结果](docs/benchmark/results.csv)
+
+在「样本库」中按原图类别筛选，点击一对图片载入单样本实验。批量评测使用固定样本清单，支持九个单编码器或随机对照选项。选择预算、模型和防御处理后，任务中心的同一 GPU 队列将串行执行任务。在「批量评测」查看进度、取消或复用配置。在「迁移与防御」检查跨模型命中、质量指标和防御对照，可下载 SVG、CSV 和自包含 HTML。旧任务没有补写 LPIPS，显示为横线。
+
 ## 启动
 
 当前工作站已经安装项目级 Python 3.12 环境。以下命令从仓库根目录执行。
@@ -44,6 +50,7 @@ python3.12 -m venv .venv
 .venv/bin/pip install -r lab/requirements.txt
 .venv/bin/python -c 'import torch; print(torch.__version__,torch.cuda.get_device_name())'
 .venv/bin/python scripts/setup.py --fetch
+OPENBLAS_NUM_THREADS=1 .venv/bin/python scripts/prepare_benchmark.py
 .venv/bin/python scripts/setup.py
 ./lab/local.sh app.py
 ```

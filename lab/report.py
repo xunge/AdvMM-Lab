@@ -45,7 +45,7 @@ def report(folder):
                 + picture(m + ".png", "模型回答 · " + x.get("answer", "无"), x["sha256"])
                 + "</article>"
             )
-            page += f"<p>L∞　{x['linf']}/255　　 PSNR　{x['psnr']} dB　　 SSIM　{x['ssim']}　　 生成阶段（含进程启动与保存）　{x['seconds']} s</p>"
+            page += f"<p>L∞　{x['linf']}/255　　 PSNR　{x['psnr']} dB　　 SSIM　{x['ssim']}　　 LPIPS　{e(x.get('lpips', '—'))}　　 生成阶段（含进程启动与保存）　{x['seconds']} s</p>"
         if "error" in x:
             page += e(x["error"])
         page += "</section>"

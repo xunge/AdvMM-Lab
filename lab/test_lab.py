@@ -116,6 +116,62 @@ class Extensions(unittest.TestCase):
             self.assertEqual(cfg.judge_id, model)
 
 
+class Robustness(unittest.TestCase):
+    def test_transforms(self):
+        from study import defend
+
+        src = Image.new("RGB", (224, 224), "white")
+        src.putpixel((12, 12), (0, 0, 0))
+        for method in ("resize", "median", "jpeg"):
+            out = defend(src, method)
+            self.assertEqual(out.size, src.size)
+            self.assertNotEqual(out.tobytes(), src.tobytes())
+        self.assertEqual(defend(src, "raw").getpixel((12, 12)), (0, 0, 0))
+        with self.assertRaises(ValueError):
+            defend(src, "invalid")
+
+    def test_paired_inference(self):
+        import study
+
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch.object(study, "DATASET", Path(d)),
+            patch("study.Vision"),
+            patch("study.Judge"),
+            patch("study.distance", return_value=0.12),
+            patch("study.baseline") as generate,
+            patch("study.predict") as predict,
+        ):
+            root = Path(d)
+            (root / "pairs.json").write_text(
+                '[{"id":1,"source":"cat","target":"dog","src":1,"tgt":2}]'
+            )
+            for i, color in [(1, "red"), (2, "blue")]:
+                Image.new("RGB", (224, 224), color).save(root / f"{i}.png")
+            generate.return_value = Image.new("RGB", (224, 224), (253, 0, 0)), []
+            predict.side_effect = [
+                ["cat", "dog", "dog"],
+                ["cat", "dog", "cat"],
+                ["other", "dog", "dog"],
+                ["cat", "dog", "cat"],
+            ]
+            folder = root / "trial"
+            cfg = app.Study(
+                count=1,
+                methods=["FGSM"],
+                judges=["intern", "qwen3_2b"],
+                budgets=[4],
+                defenses=["median"],
+            )
+            study.run(folder, cfg.model_dump())
+            rows = json.loads((folder / "result.json").read_text())["rows"]
+            self.assertEqual(generate.call_count, 1)
+            self.assertEqual(len({r["sha256"] for r in rows}), 1)
+            self.assertEqual(
+                [r["status"] for r in rows], ["命中", "未命中", "基线不符", "未命中"]
+            )
+
+
 class API(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -140,6 +196,47 @@ class API(unittest.TestCase):
         r = self.c.post("/api/jobs", json=self.payload)
         self.assertEqual(r.status_code, 202)
         return r.json()["id"]
+
+    def test_study_validation(self):
+        settings = dict(methods=["PGD"], judges=["intern"], budgets=[4, 8])
+        for extra in [
+            dict(count=0),
+            dict(methods=["../bad"]),
+            dict(judges=["unlisted"]),
+            dict(budgets=[4, 4]),
+            dict(budgets=[33]),
+            dict(defenses=["raw"]),
+        ]:
+            self.assertEqual(
+                self.c.post("/api/studies", json={**settings, **extra}).status_code, 422
+            )
+
+    def test_study_queue_isolation(self):
+        with (
+            patch("app.corpus", return_value=[]),
+            patch("app.inventory", return_value={"judges": [dict(id="intern", ready=True)]}),
+        ):
+            r = self.c.post(
+                "/api/studies", json=dict(methods=["FGSM"], judges=["intern"], budgets=[4])
+            )
+            self.assertEqual(r.status_code, 202)
+            key = r.json()["id"]
+            self.assertEqual(self.c.get("/api/studies").json()[0]["state"], "queued")
+            self.assertEqual(self.c.get("/api/jobs").json(), [])
+            self.assertEqual(
+                self.c.get(f"/api/studies/{key}/files/worker.log").status_code, 404
+            )
+            self.assertEqual(self.c.post(f"/api/jobs/{key}/cancel").status_code, 200)
+            self.assertEqual(self.c.get(f"/api/studies/{key}").json()["state"], "cancelled")
+            self.assertIsNone(app.claim())
+
+    def test_corpus_access(self):
+        with patch.object(app, "CORPUS", app.DATA):
+            (app.DATA / "pairs.json").write_text('[{"src":1,"tgt":2}]')
+            for n in [1, 3]:
+                Image.new("RGB", (10, 10)).save(app.DATA / f"{n}.png")
+            self.assertEqual(self.c.get("/api/corpus/1.png").status_code, 200)
+            self.assertEqual(self.c.get("/api/corpus/3.png").status_code, 404)
 
     def test_upload(self):
         self.assertEqual(self.c.get("/").status_code, 200)

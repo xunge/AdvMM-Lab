@@ -13,6 +13,7 @@ import torch
 import transformers
 from engines import Judge, Vision, baseline, device, iterate, mini, train_tiny
 from official import generate
+from perception import distance
 from PIL import Image, ImageOps
 from scipy.ndimage import gaussian_filter
 from settings import BACKBONES, BASELINES, EXTRA, JUDGES, METHODS, MINI, OFFICIAL, ROOT
@@ -188,6 +189,10 @@ def experiment(
                         raise ValueError("需要 PNG")
                     z = png.convert("RGB")
                 row.update(metrics(x, z), sha256=sha(dest))
+                try:
+                    row["lpips"] = distance(x, z)
+                except (ImportError, OSError, ValueError) as exc:
+                    row["quality_error"] = str(exc)[:160]
                 diff = np.abs(np.array(x, dtype=int) - np.array(z, dtype=int))
                 Image.fromarray(np.clip(diff * 12, 0, 255).astype("uint8")).save(
                     folder / (method + "-diff.png")
@@ -224,7 +229,7 @@ def experiment(
         with (folder / "results.csv").open("w", encoding="utf-8-sig", newline="") as f:
             writer = csv.DictWriter(
                 f,
-                fieldnames="id source target original reference method answer status linf psnr ssim seconds eps steps seed judge_id backbone alpha decay clusters question tokens error".split(),
+                fieldnames="id source target original reference method answer status linf psnr ssim lpips seconds eps steps seed judge_id backbone alpha decay clusters question tokens error".split(),
                 extrasaction="ignore",
             )
             writer.writeheader()

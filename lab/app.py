@@ -287,40 +287,45 @@ def worker(stop):
         key = row["id"]
         cfg = json.loads(row["config"])
         d = DATA / key
-        cmd = [
-            sys.executable,
-            str(ROOT / "run.py"),
-            "--folder",
-            str(RUNS / key),
-            "--src",
-            str(d / "source.png"),
-            "--tgt",
-            str(d / "target.png"),
-            "--source",
-            cfg["source"],
-            "--target",
-            cfg["target"],
-            "--eps",
-            str(cfg["eps"]),
-            "--steps",
-            str(cfg["steps"]),
-            "--methods",
-            *cfg["methods"],
-        ]
-        for keyname in (
-            "judge_id",
-            "backbone",
-            "alpha",
-            "decay",
-            "clusters",
-            "seed",
-            "tokens",
-            "question",
-        ):
-            if keyname in cfg:
-                cmd.extend(["--" + keyname, str(cfg[keyname])])
+        is_study = cfg.get("kind") == "study"
+        if is_study:
+            d = DATA / "studies" / key
+            cmd = [sys.executable, str(ROOT / "study.py"), str(d), row["config"]]
+        else:
+            cmd = [
+                sys.executable,
+                str(ROOT / "run.py"),
+                "--folder",
+                str(RUNS / key),
+                "--src",
+                str(d / "source.png"),
+                "--tgt",
+                str(d / "target.png"),
+                "--source",
+                cfg["source"],
+                "--target",
+                cfg["target"],
+                "--eps",
+                str(cfg["eps"]),
+                "--steps",
+                str(cfg["steps"]),
+                "--methods",
+                *cfg["methods"],
+            ]
+            for keyname in (
+                "judge_id",
+                "backbone",
+                "alpha",
+                "decay",
+                "clusters",
+                "seed",
+                "tokens",
+                "question",
+            ):
+                if keyname in cfg:
+                    cmd.extend(["--" + keyname, str(cfg[keyname])])
         env = os.environ.copy()
-        if cfg.get("judge_id", "qwen25") != "qwen25":
+        if is_study or cfg.get("judge_id", "qwen25") != "qwen25":
             env["PYTHONPATH"] = str(Q3_LIB)
         with (d / "worker.log").open("w") as log:
             try:
@@ -343,7 +348,7 @@ def worker(stop):
                             os.killpg(p.pid, signal.SIGKILL)
                             p.wait()
                         break
-                result = RUNS / key / "result.json"
+                result = (d if is_study else RUNS / key) / "result.json"
                 info = json.loads(result.read_text()) if result.exists() else {}
                 state = "failed" if p.returncode or info.get("status") == "任务失败" else "done"
                 setstate(key, "interrupted" if stop.is_set() else state)
@@ -456,7 +461,7 @@ def info(key):
 @app.get("/api/jobs")
 def jobs():
     with db() as c:
-        ids = {r[0] for r in c.execute("select id from jobs")}
+        ids = {r[0] for r in c.execute("select id from jobs where id not like 'b-%'")}
     ids.update(
         f.parent.name
         for f in RUNS.glob("*/result.json")
@@ -552,6 +557,105 @@ def artifact(key: str, file: str):
     if not FILES.fullmatch(file) or not f.is_file() or not f.resolve().is_relative_to(RUNS):
         raise HTTPException(404)
     return FileResponse(f, filename=file if file.endswith((".csv", ".html", ".json")) else None)
+
+
+CORPUS = PROJECT / "data/cifar100pairs"
+
+
+class Study(BaseModel):
+    count: Literal[1, 10, 25, 50, 100] = 10
+    methods: list[str] = Field(min_length=1, max_length=9)
+    judges: list[str] = Field(min_length=1, max_length=5)
+    budgets: list[int] = Field(min_length=1, max_length=6)
+    defenses: list[str] = Field(default_factory=list, max_length=3)
+    backbone: Literal["B16", "B32"] = "B32"
+    steps: int = Field(10, ge=1, le=100)
+    alpha: float = Field(1, ge=0.1, le=16)
+    decay: float = Field(1, ge=0, le=1)
+    seed: int = Field(2023, ge=0, le=2147483647)
+
+    @model_validator(mode="after")
+    def validate_grid(self):
+        for items, options in [
+            (self.methods, BASELINES),
+            (self.judges, JUDGES),
+            (self.budgets, range(1, 33)),
+            (self.defenses, ["jpeg", "resize", "median"]),
+        ]:
+            if len(set(items)) != len(items) or not set(items) <= set(options):
+                raise ValueError("不支持或重复的参数")
+        return self
+
+
+@app.get("/api/corpus")
+def corpus():
+    path = CORPUS / "pairs.json"
+    if not path.exists():
+        raise HTTPException(409, "请先运行 scripts/prepare_benchmark.py")
+    return json.loads(path.read_text())
+
+
+@app.get("/api/corpus/{index}.png")
+def sample(index: int):
+    if index not in {r[k] for r in corpus() for k in ["src", "tgt"]}:
+        raise HTTPException(404)
+    return FileResponse(CORPUS / f"{index}.png")
+
+
+@app.post("/api/studies", status_code=202)
+def start_study(cfg: Study):
+    corpus()
+    if not set(cfg.judges) <= {j["id"] for j in inventory()["judges"] if j["ready"]}:
+        raise HTTPException(409, "模型未就绪")
+    key = "b-" + time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
+    (DATA / "studies" / key).mkdir(parents=True)
+    with db() as c:
+        c.execute(
+            "insert into jobs values(?,?,?,?)",
+            (key, "queued", json.dumps(dict(kind="study", **cfg.model_dump())), time.time()),
+        )
+    return {"id": key}
+
+
+def read_study(key, detail=True):
+    f = DATA / "studies" / check_id(key) / "result.json"
+    with db() as c:
+        r = c.execute("select * from jobs where id=? and id like 'b-%'", (key,)).fetchone()
+    if not r and not f.exists():
+        raise HTTPException(404)
+    data = json.loads(f.read_text()) if f.exists() else dict(config=json.loads(r["config"]))
+    state = (
+        r["state"]
+        if r
+        else {"已结束": "done", "失败": "failed"}.get(data.get("status"), "running")
+    )
+    if not detail:
+        data.pop("rows", None)
+    return {**data, "state": state, "id": key}
+
+
+@app.get("/api/studies")
+def studies():
+    with db() as c:
+        keys = {r[0] for r in c.execute("select id from jobs where id like 'b-%'")}
+    keys.update(f.parent.name for f in (DATA / "studies").glob("*/result.json"))
+    return [
+        read_study(k, False)
+        for k in sorted(keys, key=lambda k: k.removeprefix("b-"), reverse=True)
+    ]
+
+
+@app.get("/api/studies/{key}")
+def study(key: str):
+    return read_study(key)
+
+
+@app.get("/api/studies/{key}/files/{file}")
+def study_file(key: str, file: str):
+    path = DATA / "studies" / check_id(key) / file
+    if not FILES.fullmatch(file) or not path.is_file() or path.is_symlink():
+        raise HTTPException(404)
+    return FileResponse(path, filename=None if file.endswith(".png") else file)
 
 
 app.mount("/samples", StaticFiles(directory=ROOT / "samples"))

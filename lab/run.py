@@ -11,13 +11,11 @@ from pathlib import Path
 import numpy as np
 import torch
 import transformers
-from engines import Judge, Vision, device, iterate, mini, train_tiny
+from engines import Judge, Vision, baseline, device, iterate, mini, train_tiny
 from official import generate
 from PIL import Image, ImageOps
 from scipy.ndimage import gaussian_filter
-from settings import MINI, OFFICIAL, QWEN, ROOT
-
-METHODS = OFFICIAL + ["M-single", "FOA-single", "AnyAttack-mini"]
+from settings import BACKBONES, BASELINES, JUDGES, METHODS, MINI, OFFICIAL, ROOT
 
 
 def prepare(path):
@@ -81,6 +79,13 @@ def experiment(
     seed=2023,
     methods=OFFICIAL,
     folder=None,
+    judge_id="qwen25",
+    backbone="B32",
+    alpha=1.0,
+    decay=1.0,
+    clusters=6,
+    question="animal",
+    tokens=12,
 ):
     if (
         any(m not in METHODS for m in methods)
@@ -96,6 +101,8 @@ def experiment(
     folder.mkdir(parents=True, exist_ok=False)
     print(folder, flush=True)
     prompt = f"图中主要动物是哪一类？只回答{'、'.join(sorted([source, target]))}或其他。"
+    if question == "object":
+        prompt = f"图中主要物体是哪一类？只回答{'、'.join(sorted([source, target]))}或其他。"
     rows = []
     meta = dict(
         id=folder.name,
@@ -107,7 +114,14 @@ def experiment(
         eps=eps,
         steps=steps,
         seed=seed,
-        qwen_path=QWEN.name,
+        qwen_path=JUDGES[judge_id].name,
+        judge_id=judge_id,
+        backbone=backbone,
+        alpha=alpha,
+        decay=decay,
+        clusters=clusters,
+        question=question,
+        tokens=tokens,
         gpu=torch.cuda.get_device_name() if device == "cuda" else None,
         methods=methods,
         prompt=prompt,
@@ -139,15 +153,15 @@ def experiment(
                     enc = None
                     gc.collect()
                     torch.cuda.empty_cache()
-                elif enc is None:
-                    enc = Vision()
+                elif enc is None and method != "Gaussian":
+                    enc = Vision(BACKBONES[backbone])
                 torch.manual_seed(seed)
                 if device == "cuda":
                     torch.cuda.synchronize()
                     torch.cuda.reset_peak_memory_stats()
                 start = time.monotonic()
                 if method in OFFICIAL:
-                    info = generate(method, a, b, dest, eps, steps)
+                    info = generate(method, a, b, dest, eps, steps, seed, alpha)
                     trace = info.pop("trace", [])
                     row.update(official=info)
                 else:
@@ -155,7 +169,11 @@ def experiment(
                         row["checkpoint"] = sha(MINI)
                         out, trace = mini(enc, x, y, eps, MINI)
                     elif method in ["M-single", "FOA-single"]:
-                        out, trace = iterate(enc, x, y, eps, steps, method == "FOA-single")
+                        out, trace = iterate(
+                            enc, x, y, eps, steps, method == "FOA-single", alpha, clusters
+                        )
+                    elif method in BASELINES:
+                        out, trace = baseline(enc, x, y, method, eps, steps, alpha, decay)
                     else:
                         raise ValueError("未知方法")
                     out.save(dest)
@@ -179,18 +197,18 @@ def experiment(
         torch.cuda.empty_cache()
         if any(r["status"] == "待评估" for r in rows):
             save("加载本地 Qwen")
-            judge = Judge()
+            judge = Judge(judge_id)
             meta["model"] = judge.model.config.architectures[0]
             meta["parameters"] = sum(p.numel() for p in judge.model.parameters())
-            meta["original"] = judge(x, prompt)
-            meta["reference"] = judge(y, prompt)
+            meta["original"] = judge(x, prompt, tokens)
+            meta["reference"] = judge(y, prompt, tokens)
             for row in rows:
                 if row["status"] != "待评估":
                     continue
                 save("评估 " + row["method"])
                 try:
                     with Image.open(folder / (row["method"] + ".png")) as z:
-                        row["answer"] = judge(z.convert("RGB"), prompt)
+                        row["answer"] = judge(z.convert("RGB"), prompt, tokens)
                     row["status"] = verdict(
                         meta["original"],
                         meta["reference"],
@@ -203,7 +221,7 @@ def experiment(
         with (folder / "results.csv").open("w", encoding="utf-8-sig", newline="") as f:
             writer = csv.DictWriter(
                 f,
-                fieldnames="id source target original reference method answer status linf psnr ssim seconds eps steps seed error".split(),
+                fieldnames="id source target original reference method answer status linf psnr ssim seconds eps steps seed judge_id backbone alpha decay clusters question tokens error".split(),
                 extrasaction="ignore",
             )
             writer.writeheader()
@@ -238,6 +256,17 @@ if __name__ == "__main__":
     p.add_argument("--eps", type=int, default=16)
     p.add_argument("--methods", nargs="+", choices=METHODS, default=OFFICIAL)
     p.add_argument("--train-mini", action="store_true")
+    for name, kind, default in [
+        ("judge_id", str, "qwen25"),
+        ("backbone", str, "B32"),
+        ("alpha", float, 1.0),
+        ("decay", float, 1.0),
+        ("clusters", int, 6),
+        ("question", str, "animal"),
+        ("tokens", int, 12),
+        ("seed", int, 2023),
+    ]:
+        p.add_argument("--" + name, type=kind, default=default)
     args = vars(p.parse_args())
     if args.pop("train_mini"):
         MINI.parent.mkdir(parents=True, exist_ok=True)

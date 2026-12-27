@@ -477,3 +477,76 @@ dialog {
   font-size: 14px;
   padding: 5px 12px;
 }
+#form select,
+#search {
+  width: 100%;
+  min-width: 0;
+  color: var(--ink);
+  margin-top: 5px;
+  font-size: 14px;
+}
+#search {
+  max-width: 420px;
+  margin: 16px 0;
+}
+#modelHint {
+  display: block;
+  margin-top: 5px;
+}
+#form summary {
+  font-weight: 600;
+  color: var(--green);
+  font-size: 14px;
+}
+#form details {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+#baselines {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  font-size: 13px;
+}
+#baselines label {
+  gap: 4px;
+  padding: 5px 1px;
+  font-size: 13px;
+}
+#form .muted {
+  font-size: 13px;
+}
+#export {
+  float: right;
+}
+#work .stack,
+#work aside {
+  min-width: 0;
+}
+#runconfig {
+  overflow-wrap: anywhere;
+}
+.judge {
+  padding: 18px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+  margin: 12px 0 24px;
+}
+.judge h3 {
+  margin-top: 5px;
+}
+.judge button {
+  font-size: 14px;
+  color: var(--green);
+  font-weight: 600;
+}
+@media (max-width: 600px) {
+  #devices .two {
+    grid-template-columns: 1fr;
+  }
+  .judge {
+    margin: 4px 0;
+  }
+}

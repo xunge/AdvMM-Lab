@@ -14,7 +14,7 @@ const state = {
 const names = {
   work: [
     "对抗样本生成",
-    "原图与目标图配对，生成后复读 PNG，使用本地 Qwen 复核动物类别。",
+    "原图与目标图配对，生成后复读 PNG，使用本地 Qwen 复核类别。",
   ],
   jobs: ["任务中心", "单卡串行执行。重试保留原始记录，创建独立任务。"],
   compare: [
@@ -108,7 +108,7 @@ function inputs() {
         reader.onload = () => {
           img[i] = { url: reader.result, label: "" };
           inputs();
-          notice("请填写新图片的动物类别。");
+          notice("请填写新图片的类别。");
         };
         reader.readAsDataURL(f);
       }),
@@ -130,19 +130,128 @@ function options() {
     esc(m.name) +
     (m.missing.length ? " · 缺文件" : "") +
     "</label>";
+  const current = $("judge_id").value;
+  $("judge_id").innerHTML = env.judges
+    .map(
+      (j) =>
+        '<option value="' +
+        esc(j.id) +
+        '" ' +
+        (j.ready ? "" : "disabled") +
+        ">" +
+        esc(j.name) +
+        (j.ready ? "" : " · 未就绪") +
+        "</option>",
+    )
+    .join("");
+  if (env.judges.some((j) => j.ready && j.id === current))
+    $("judge_id").value = current;
+  $("baselines").innerHTML = env.methods
+    .filter((m) => baselineNames.includes(m.name))
+    .map(option)
+    .join("");
   $("methods").innerHTML = env.methods
     .filter((m) => m.revision)
     .map(option)
     .join("");
   $("lite").innerHTML = env.methods
-    .filter((m) => !m.revision)
+    .filter((m) => !m.revision && !baselineNames.includes(m.name))
     .map(option)
     .join("");
+  plan();
 }
+const baselineNames = ["FGSM", "PGD", "MI-FGSM", "Gaussian"];
+const sweeps = {
+  eps: [4, 8, 16],
+  steps: [10, 50, 100],
+  judge_id: ["qwen25", "qwen3"],
+  backbone: ["B32", "B16"],
+};
+const defaults = {
+  eps: 16,
+  steps: 300,
+  alpha: 1,
+  seed: 2023,
+  decay: 1,
+  clusters: 6,
+  backbone: "B32",
+  tokens: 12,
+  question: "animal",
+};
+const once = (m) => m.startsWith("Any") || ["FGSM", "Gaussian"].includes(m);
+const usesClip = (m) =>
+  ["FGSM", "PGD", "MI-FGSM", "M-single", "FOA-single"].includes(m);
+const judgeName = (r) =>
+  env.judges.find((j) => j.id === (r.judge_id || "qwen25"))?.name ||
+  r.qwen_path;
+const selectedMethods = () =>
+  Array.from(document.querySelectorAll("#form input:checked"), (i) => i.value);
+function apply(config, methods) {
+  for (const [key, value] of Object.entries(defaults))
+    $(key).value = config[key] ?? value;
+  for (const el of document.querySelectorAll("#form input[type=checkbox]"))
+    el.checked = !el.disabled && methods.includes(el.value);
+  $("ablation").open = !!$("lite").querySelector(":checked");
+  $("sweep").value = "";
+  plan();
+}
+function plan() {
+  const k = $("sweep").value,
+    n = sweeps[k]?.length || 1,
+    m = selectedMethods();
+  $("modelHint").textContent =
+    $("judge_id").value === "qwen3"
+      ? "32B · 显存不足时部分加载至 CPU"
+      : "3B · 适合快速验证";
+  $("plan").textContent =
+    n +
+    " 个任务 · 共生成 " +
+    n * m.length +
+    " 张图" +
+    (m.some(once) ? "。单次生成方法忽略迭代参数。" : "");
+  for (const id of ["steps", "eps", "judge_id", "backbone"])
+    $(id).disabled = id === k;
+}
+$("form").onchange = (e) => {
+  if (e.target.matches("input[type=checkbox],#eps,#steps"))
+    $("preset").value = "";
+  plan();
+};
+$("preset").onchange = () => {
+  const key = $("preset").value;
+  if (!key) return;
+  const methods = {
+    quick: ["FGSM", "PGD"],
+    paper: env.methods.filter((m) => m.revision).map((m) => m.name),
+    controls: baselineNames,
+    local: ["M-single", "FOA-single"],
+  };
+  apply(
+    { steps: { quick: 10, paper: 300, controls: 40, local: 50 }[key] },
+    methods[key],
+  );
+};
 $("reset").onclick = () => {
-  $("eps").value = 16;
-  $("steps").value = 300;
-  options();
+  $("preset").value = "paper";
+  $("preset").onchange();
+};
+$("reuse").onclick = () => {
+  const r = list.find((x) => x.id === selected);
+  if (!r) return;
+  img.splice(
+    0,
+    2,
+    ...["source", "target"].map((k) => ({
+      url: link(r, k + ".png"),
+      label: r[k],
+    })),
+  );
+  inputs();
+  apply(r, r.methods);
+  $("judge_id").value = r.judge_id || "qwen25";
+  $("preset").value = "";
+  plan();
+  notice("已复制图像和配置，可修改后提交新实验。");
 };
 $("form").onsubmit = async (e) => {
   e.preventDefault();
@@ -151,14 +260,32 @@ $("form").onsubmit = async (e) => {
     (i) => i.value,
   );
   if (!methods.length) return notice("请至少选择一种已就绪的方法。");
+  const sweep = $("sweep").value;
+  if (sweep === "steps" && methods.every(once))
+    return notice("步数扫描需要迭代方法");
+  if (sweep === "backbone" && !methods.some(usesClip))
+    return notice("请选择支持切换编码器的算法");
+  if (sweep === "judge_id" && env.judges.some((j) => !j.ready))
+    return notice("需要两种评估模型均就绪");
+  if (
+    methods.includes("AnyAttack-mini") &&
+    (sweep === "backbone" || $("backbone").value === "B16")
+  )
+    return notice("mini 仅支持 B32");
+  const ids = [];
   $("start").disabled = true;
   try {
     const payload = {
       methods,
+      judge_id: $("judge_id").value,
+      ...Object.fromEntries(
+        Object.entries(defaults).map(([k, v]) => [
+          k,
+          typeof v === "number" ? +$(k).value : $(k).value,
+        ]),
+      ),
       source: img[0].label,
       target: img[1].label,
-      eps: +$("eps").value,
-      steps: +$("steps").value,
     };
     for (const [i, key] of ["src", "tgt"].entries()) {
       if (img[i].url.startsWith("data:"))
@@ -172,12 +299,20 @@ $("form").onsubmit = async (e) => {
         );
       }
     }
-    selected = (await api("jobs", payload)).id;
+    for (const v of sweeps[sweep] || [null]) {
+      ids.push(
+        (await api("jobs", sweep ? { ...payload, [sweep]: v } : payload)).id,
+      );
+    }
+    selected = ids[0];
     method = "";
-    notice("已加入队列，运行期间可以继续提交其他实验。");
+    notice("已加入 " + ids.length + " 个任务，可在任务中心查看。");
     await refresh();
   } catch (err) {
-    notice(err.message);
+    notice(
+      (ids.length ? "已提交 " + ids.length + " 个任务，后续提交失败。" : "") +
+        err.message,
+    );
   } finally {
     $("start").disabled = false;
   }
@@ -231,7 +366,9 @@ async function tracePlot(r, item) {
   )
     return;
   const trace = detail.rows.find((x) => x.method === id)?.trace || [];
-  const ys = trace.map((o) => o.img0_local_similarity);
+  const ys = trace.map((o) =>
+    typeof o === "number" ? o : o.img0_local_similarity,
+  );
   if (!ys.length || !ys.every(Number.isFinite)) return;
   const lo = Math.min(...ys),
     hi = Math.max(...ys);
@@ -246,7 +383,8 @@ async function tracePlot(r, item) {
   $("plot").innerHTML =
     '<div class="bar"><b>' +
     esc(id) +
-    " · 局部相似度</b><small>" +
+    (typeof trace[0] === "number" ? " · 损失" : " · 局部相似度") +
+    "</b><small>" +
     ys.length +
     " 步　" +
     lo.toFixed(3) +
@@ -277,11 +415,15 @@ function render() {
     ["failed", "cancelled", "interrupted"].includes(r.state) ||
       r.status?.includes("异常"),
   );
+  $("reuse").hidden =
+    !["source.png", "target.png"].every((f) => r.artifacts.includes(f)) ||
+    !r.methods.every((m) => env.methods.some((x) => x.name === m));
   $("runconfig").textContent = [
+    judgeName(r),
     r.id,
     r.source + " → " + r.target,
     "预算 " + r.eps + "/255",
-    r.methods.some((x) => /^(M-|FOA-)/.test(x)) ? r.steps + " 步" : "单次生成",
+    r.methods.some((x) => !once(x)) ? r.steps + " 步" : "单次生成",
     r.device?.toUpperCase(),
   ]
     .filter(Boolean)
@@ -396,7 +538,7 @@ function render() {
     .join("\n");
   $("raw").textContent = JSON.stringify(r, null, 2);
   $("plot").innerHTML = "";
-  if (item?.official?.optim) tracePlot(r, item);
+  if (item?.sha256 && !once(item.method)) tracePlot(r, item);
 }
 $("pick").onchange = (e) => {
   selected = e.target.value;
@@ -432,11 +574,16 @@ document.addEventListener("click", async (e) => {
 });
 function historyTable() {
   const jobs = list.filter(
-    (x) => !$("filter").value || x.state === $("filter").value,
+    (x) =>
+      (!$("filter").value || x.state === $("filter").value) &&
+      [x.id, x.source, x.target, judgeName(x), ...x.methods]
+        .join(" ")
+        .toLowerCase()
+        .includes($("search").value.trim().toLowerCase()),
   );
   $("joblist").innerHTML = jobs.length
     ? table(
-        ["任务编号", "类别", "方法", "状态", "操作"],
+        ["任务编号", "类别", "评估模型", "预算 / 步数", "方法", "状态", "操作"],
         jobs.map((r) => [
           '<button class="link" data-action="view" data-id="' +
             r.id +
@@ -444,6 +591,8 @@ function historyTable() {
             r.id +
             "</button>",
           esc(r.source + " → " + r.target),
+          esc(judgeName(r)),
+          esc(r.eps + " / " + (r.methods.every(once) ? "—" : r.steps)),
           esc(r.methods.join(" / ")),
           tag(
             state[r.state] +
@@ -457,6 +606,22 @@ function historyTable() {
     : "没有匹配的记录";
 }
 $("filter").onchange = historyTable;
+$("search").oninput = historyTable;
+$("export").onclick = () => {
+  const rows = Array.from($("chart").querySelectorAll("tr"), (r) =>
+    Array.from(
+      r.cells,
+      (c) => '"' + c.textContent.replaceAll('"', '""') + '"',
+    ).join(","),
+  );
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob(["\ufeff" + rows.join("\r\n")], { type: "text/csv" }),
+  );
+  a.download = "vl-comparison.csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
 function compare() {
   const group = new Map();
   for (const r of list.filter((v) =>
@@ -465,8 +630,17 @@ function compare() {
     for (const m of r.methods) {
       const key = [
         m,
+        judgeName(r),
+        (r.question === "object" ? "物体" : "动物") + "/" + (r.tokens ?? 12),
+        usesClip(m) ? r.backbone || "B32" : "—",
         r.eps,
-        m.startsWith("Any") ? "—" : r.steps,
+        once(m) ? "—" : r.steps,
+        once(m) ? "—" : (r.alpha ?? 1),
+        m === "MI-FGSM"
+          ? "μ=" + (r.decay ?? 1)
+          : m === "FOA-single"
+            ? "K=" + (r.clusters ?? 6)
+            : "—",
         r.device || "—",
       ].join("|");
       if (!group.has(key))
@@ -495,8 +669,13 @@ function compare() {
     table(
       [
         "方法",
+        "评估模型",
+        "问题 / token",
+        "CLIP",
         "预算 /255",
         "步数",
+        "步长",
+        "特有参数",
         "设备",
         "有效",
         "排除",
@@ -528,7 +707,24 @@ function devices() {
         .replace("NVIDIA ", "")
     : "CPU";
   $("devices").innerHTML =
-    "<h2>计算设备</h2>" +
+    '<h2>评估模型</h2><div class="two">' +
+    env.judges
+      .map(
+        (j) =>
+          '<div class="judge"><small>' +
+          (j.id === "qwen3" ? "32B · 自动分配显存" : "3B · 快速评估") +
+          "</small><h3>" +
+          esc(j.name) +
+          '</h3><button type="button" data-judge="' +
+          j.id +
+          '" ' +
+          (j.ready ? "" : "disabled") +
+          ">" +
+          (j.ready ? "使用该模型 →" : "依赖或权重缺失") +
+          "</button></div>",
+      )
+      .join("") +
+    "</div><h2>计算设备</h2>" +
     gpu
       .map(
         ([id, name, used, total, util]) =>
@@ -575,12 +771,24 @@ function devices() {
       )
       .join("");
 }
+$("devices").onclick = (e) => {
+  if (!e.target.dataset.judge) return;
+  $("judge_id").value = e.target.dataset.judge;
+  $("sweep").value = "";
+  plan();
+  show("work");
+  notice("新任务将使用 " + $("judge_id").selectedOptions[0].textContent);
+};
 async function refresh() {
   if (loading) return;
   loading = true;
   try {
     const next = await api("models");
-    if (!env || JSON.stringify(next.methods) !== JSON.stringify(env.methods)) {
+    if (
+      !env ||
+      JSON.stringify([next.methods, next.judges]) !==
+        JSON.stringify([env.methods, env.judges])
+    ) {
       env = next;
       options();
     }

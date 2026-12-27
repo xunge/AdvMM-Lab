@@ -6,6 +6,7 @@ import io
 import json
 import os
 import re
+import secrets
 import shutil
 import signal
 import sqlite3
@@ -27,12 +28,17 @@ from settings import (
     ANY,
     B16,
     B32,
+    BASELINES,
+    JUDGES,
     LAION,
+    METHODS,
     MINI,
     OFFICIAL,
     OPENAI,
     PROJECT,
+    Q3_LIB,
     QWEN,
+    QWEN3,
     REPOS,
     ROOT,
     UPSTREAM,
@@ -41,7 +47,21 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 DATA = Path(os.getenv("VL_DATA", PROJECT / "data")).resolve()
 RUNS = Path(os.getenv("VL_RUNS", ROOT / "runs")).resolve()
-METHODS = OFFICIAL + ["M-single", "FOA-single", "AnyAttack-mini"]
+DOMAIN = "jiang6000_8.xungejiang.com"
+LOCAL_HOSTS = ["127.0.0.1", "localhost"]
+
+
+def credential():
+    path = DATA / "remote-password"
+    if not path.exists():
+        with open(path, "x", opener=lambda path, flags: os.open(path, flags, 0o600)) as f:
+            f.write(secrets.token_urlsafe(24) + "\n")
+    password = path.read_text().strip()
+    if len(password) < 16:
+        raise RuntimeError("远程访问密码过短")
+    return b"Basic " + base64.b64encode(("jiang:" + password).encode())
+
+
 FILES = re.compile(r"(?:[A-Za-z0-9_-]+\.png|result\.json|results\.csv|report\.html)")
 
 
@@ -65,6 +85,16 @@ def inventory():
         "AnyAttack COCO": [ANY],
         "mini": [MINI],
     }
+    files[QWEN3.name] = [
+        QWEN3 / name
+        for name in [
+            "config.json",
+            "tokenizer.json",
+            "preprocessor_config.json",
+            "model.safetensors.index.json",
+        ]
+        + [f"model-{i:05}-of-00014.safetensors" for i in range(1, 15)]
+    ]
     models = [
         dict(
             name=name,
@@ -75,16 +105,36 @@ def inventory():
         for name, paths in files.items()
     ]
     available = [m["ready"] for m in models]
-    req = [[0, 1, 2, 3], [0, 1, 2, 3], [0, 4, 5], [0, 2], [0, 2], [0, 2, 6]]
+    req = {
+        "M-Attack": [1, 2, 3],
+        "FOA-Attack": [1, 2, 3],
+        "AnyAttack": [4, 5],
+        "AnyAttack-mini": [2, 6],
+    }
     methods = []
-    for m, ids in zip(METHODS, req):
+    for m in METHODS:
+        ids = req.get(m, [])
         missing = [models[i]["name"] for i in ids if not available[i]]
         if m in OFFICIAL:
             for repo in [m, "kmeans_pytorch"] if m == "FOA-Attack" else [m]:
                 if not (UPSTREAM / repo / ".git").exists():
                     missing.append(repo)
         methods.append(dict(name=m, missing=missing, revision=REPOS.get(m, ("", None))[1]))
-    return dict(models=models, methods=methods)
+    judges = [
+        dict(
+            id=k,
+            name=v.name,
+            ready=available[0]
+            if k == "qwen25"
+            else available[-1]
+            and all(
+                (Q3_LIB / x / "__init__.py").exists()
+                for x in ["transformers", "tokenizers", "accelerate", "psutil"]
+            ),
+        )
+        for k, v in JUDGES.items()
+    ]
+    return dict(models=models, methods=methods, judges=judges)
 
 
 @contextmanager
@@ -116,7 +166,15 @@ class Config(BaseModel):
     target: str = Field(pattern=r"^[一-龥A-Za-z]{1,12}$")
     eps: int = Field(16, ge=1, le=32)
     steps: int = Field(300, ge=1, le=300)
-    methods: list[str] = Field(min_length=1, max_length=6)
+    methods: list[str] = Field(min_length=1, max_length=len(METHODS))
+    judge_id: Literal["qwen25", "qwen3"] = "qwen25"
+    backbone: Literal["B16", "B32"] = "B32"
+    alpha: float = Field(1, ge=0.1, le=16)
+    decay: float = Field(1, ge=0, le=1)
+    clusters: int = Field(6, ge=2, le=32)
+    seed: int = Field(2023, ge=0, le=2147483647)
+    tokens: int = Field(12, ge=2, le=64)
+    question: Literal["animal", "object"] = "animal"
     src: str = ""
     tgt: str = ""
 
@@ -151,7 +209,17 @@ def normalize(value, name):
 
 
 def enqueue(cfg, images):
-    for m in inventory()["methods"]:
+    inv = inventory()
+    if "judges" in inv and not any(
+        j["id"] == cfg.judge_id and j["ready"] for j in inv["judges"]
+    ):
+        raise HTTPException(409, "评估模型或独立依赖未就绪")
+    if set(cfg.methods) & set(BASELINES[:3] + ["M-single", "FOA-single", "AnyAttack-mini"]):
+        if not inv["models"][1 if cfg.backbone == "B16" else 2]["ready"]:
+            raise HTTPException(409, "所选 CLIP 权重缺失")
+        if cfg.backbone == "B16" and "AnyAttack-mini" in cfg.methods:
+            raise HTTPException(409, "mini 权重仅适配 B/32")
+    for m in inv["methods"]:
         if m["name"] in cfg.methods and m["missing"]:
             raise HTTPException(409, "缺少文件 " + ", ".join(m["missing"]))
     if images[0].tobytes() == images[1].tobytes():
@@ -225,10 +293,25 @@ def worker(stop):
             "--methods",
             *cfg["methods"],
         ]
+        for keyname in (
+            "judge_id",
+            "backbone",
+            "alpha",
+            "decay",
+            "clusters",
+            "seed",
+            "tokens",
+            "question",
+        ):
+            if keyname in cfg:
+                cmd.extend(["--" + keyname, str(cfg[keyname])])
+        env = os.environ.copy()
+        if cfg.get("judge_id") == "qwen3":
+            env["PYTHONPATH"] = str(Q3_LIB)
         with (d / "worker.log").open("w") as log:
             try:
                 p = subprocess.Popen(
-                    cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True
+                    cmd, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True
                 )
                 while p.poll() is None:
                     with db() as c:
@@ -263,6 +346,7 @@ async def lifespan(app):
     with (DATA / "worker.lock").open("a") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         init()
+        app.state.auth = credential()
         stop = threading.Event()
         thread = threading.Thread(target=worker, args=(stop,), daemon=True)
         thread.start()
@@ -275,18 +359,28 @@ async def lifespan(app):
 
 app = FastAPI(title="VL Lab", lifespan=lifespan)
 app.add_middleware(
-    TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"]
+    TrustedHostMiddleware,
+    allowed_hosts=LOCAL_HOSTS + [DOMAIN, "10.244.179.226", "10.10.10.103"],
 )
 
 
 @app.middleware("http")
 async def local(request: Request, call_next):
+    local_client = (
+        request.client
+        and request.client.host in LOCAL_HOSTS + ["::1"]
+        and request.url.hostname in LOCAL_HOSTS
+    )
+    if not local_client and not secrets.compare_digest(
+        request.headers.get("authorization", "").encode(), request.app.state.auth
+    ):
+        return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="VL Lab"'})
     if request.method == "POST":
         if request.headers.get("origin") not in (
             None,
             str(request.base_url).rstrip("/"),
         ):
-            return JSONResponse({"detail": "仅限本机"}, 403)
+            return JSONResponse({"detail": "仅接受同源请求"}, 403)
         if (
             not request.headers.get("content-length", "0").isdigit()
             or int(request.headers.get("content-length", "0")) > 24000000
@@ -451,4 +545,4 @@ app.mount("/", StaticFiles(directory=ROOT / "frontend", html=True))
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="127.0.0.1", port=8765)
+    uvicorn.run(app, host=os.getenv("VL_HOST", "0.0.0.0"), port=8765, proxy_headers=False)

@@ -53,7 +53,7 @@ class Metrics(unittest.TestCase):
             self.assertFalse(judge.called)
 
     def test_png_budget_and_report(self):
-        def excessive(method, a, b, dest, eps, steps):
+        def excessive(method, a, b, dest, eps, steps, *args):
             Image.new("RGB", (224, 224), "black").save(dest)
             return {}
 
@@ -92,7 +92,7 @@ class API(unittest.TestCase):
         inventory.start()
         self.addCleanup(inventory.stop)
         app.init()
-        self.c = TestClient(app.app)
+        self.c = TestClient(app.app, base_url="http://localhost", client=("127.0.0.1", 50000))
         self.addCleanup(self.c.close)
         self.payload = {"source": "猫", "target": "狗", "methods": OFFICIAL}
 
@@ -123,6 +123,38 @@ class API(unittest.TestCase):
             ).status_code,
             403,
         )
+
+    def test_remote_auth(self):
+        app.app.state.auth = app.credential()
+        for hostname in (app.DOMAIN, "10.244.179.226"):
+            headers = {"Host": hostname + ":8765"}
+            self.assertEqual(self.c.get("/api/jobs", headers=headers).status_code, 401)
+            headers["Authorization"] = app.app.state.auth.decode()
+            self.assertEqual(self.c.get("/api/jobs", headers=headers).status_code, 200)
+            headers["Origin"] = "http://" + headers["Host"]
+            self.assertEqual(
+                self.c.post("/api/jobs", headers=headers, json=self.payload).status_code, 202
+            )
+        self.assertEqual((app.DATA / "remote-password").stat().st_mode & 0o777, 0o600)
+
+    def test_tuning(self):
+        for invalid in [
+            dict(alpha=0),
+            dict(decay=2),
+            dict(clusters=48),
+            dict(tokens=100),
+            dict(seed=-1),
+            dict(backbone="../"),
+            dict(judge_id="other"),
+        ]:
+            self.assertEqual(
+                self.c.post("/api/jobs", json={**self.payload, **invalid}).status_code, 422
+            )
+        config = dict(judge_id="qwen3", alpha=1.5, seed=42, question="object", tokens=20)
+        key = self.c.post("/api/jobs", json={**self.payload, **config}).json()["id"]
+        new = self.c.post(f"/api/jobs/{key}/retry").json()["id"]
+        for name, value in config.items():
+            self.assertEqual(app.info(new)[name], value)
 
     def test_order_cancel_retry(self):
         first, second = self.enqueue(), self.enqueue()

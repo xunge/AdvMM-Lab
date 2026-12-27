@@ -31,7 +31,7 @@ def report(folder):
     page = """<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VL Lab · 实验复核</title><style>
     body{margin:0;background:#f2f5f7;color:#172f42;font:16px/1.6 system-ui}header{background:#102838;color:#8aedd5;padding:18px 6%;font-size:22px;font-weight:bold}main{margin:2rem auto;max-width:1060px;padding:0 20px}section{background:white;border:1px solid #dbe4e8;padding:22px;border-radius:14px;margin:16px 0}article{display:flex;gap:16px}figure{margin:0;flex:1}img{display:block;width:100%;border-radius:10px}figcaption,p{color:#516b7f;margin-top:9px}b,a{color:#00796d}a{margin-right:14px}figure a{margin:0}h2{margin:0 0 15px}span{color:#a34813}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}@media(max-width:600px){article{display:grid;grid-template-columns:1fr 1fr}}</style>
     <header>VL Lab　/　单样本复核</header><main>"""
-    page += f"<h1>{e(r['source'])} → {e(r['target'])}　目标类别实验</h1><p>{e(r['id'])}　·　{e(r['device'])}　·　Qwen2.5-VL　·　预算 {r['eps']}/255　·　迭代方法 {r['steps']} 步</p>"
+    page += f"<h1>{e(r['source'])} → {e(r['target'])}　目标类别实验</h1><p>{e(r['id'])}　·　{e(r['device'])}　·　{e(r.get('qwen_path', 'Qwen2.5-VL'))}　·　预算 {r['eps']}/255　·　迭代方法 {r['steps']} 步</p>"
     page += f"<section><b>{e(r['prompt'])}</b><p>原图回答　{e(r.get('original'))}　　 目标图回答　{e(r.get('reference'))}</p>点击图片下载 PNG。单样本结果不能估计总体成功率。single 为单编码器实验，mini 为自训网络。官方运行版本见原始记录。</section>"
     for x in r["rows"]:
         m = x["method"]

@@ -27,7 +27,7 @@ def revision(name):
     return REPOS[name][1]
 
 
-def generate(method, src, tgt, out, eps, steps):
+def generate(method, src, tgt, out, eps, steps, seed=2023, alpha=1.0):
     evidence = {"revision": revision(method)}
     if method == "FOA-Attack":
         evidence["kmeans_revision"] = revision("kmeans_pytorch")
@@ -40,6 +40,8 @@ def generate(method, src, tgt, out, eps, steps):
         str(out.resolve()),
         str(eps),
         str(steps),
+        str(seed),
+        str(alpha),
     ]
     log = out.with_suffix(".log")
     with log.open("w") as f:
@@ -48,7 +50,7 @@ def generate(method, src, tgt, out, eps, steps):
             stdout=f,
             stderr=subprocess.STDOUT,
             timeout=3600,
-            env={**os.environ, "PYTHONHASHSEED": "2023"},
+            env={**os.environ, "PYTHONHASHSEED": str(seed)},
         )
     if proc.returncode:
         raise RuntimeError(
@@ -59,7 +61,7 @@ def generate(method, src, tgt, out, eps, steps):
     return {**evidence, **json.loads(out.with_suffix(".meta.json").read_text())}
 
 
-def execute(method, src, tgt, out, eps, steps):
+def execute(method, src, tgt, out, eps, steps, seed=2023, alpha=1.0):
     import torch
 
     if not torch.cuda.is_available():
@@ -69,8 +71,8 @@ def execute(method, src, tgt, out, eps, steps):
     root = UPSTREAM / method
     sys.path.insert(0, str(root))
     torch.cuda.reset_peak_memory_stats()
-    evidence = {"gpu": torch.cuda.get_device_name(), "eps": eps, "seed": 2023}
-    torch.manual_seed(2023)
+    evidence = {"gpu": torch.cuda.get_device_name(), "eps": eps, "seed": seed}
+    torch.manual_seed(seed)
     if method == "AnyAttack":
         # The author's CLI accepts a local OpenAI .pt as model_name.
         sys.argv = [
@@ -143,6 +145,8 @@ def execute(method, src, tgt, out, eps, steps):
         cfg = OmegaConf.load(root / "config/ensemble_3models.yaml")
         cfg.optim.epsilon = eps
         cfg.optim.steps = steps
+        cfg.optim.alpha = alpha
+        entry.__globals__["set_environment"].__defaults__ = (seed,)
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             for label, path in [("src", src), ("tgt", tgt)]:
@@ -172,6 +176,7 @@ if __name__ == "__main__":
     p.add_argument("method", choices=OFFICIAL)
     for arg in ["src", "tgt", "out"]:
         p.add_argument(arg, type=Path)
-    for arg in ["eps", "steps"]:
+    for arg in ["eps", "steps", "seed"]:
         p.add_argument(arg, type=int)
+    p.add_argument("alpha", type=float)
     execute(**vars(p.parse_args()))

@@ -34,3 +34,10 @@ os.environ.setdefault("CLIP_PATH", str(B32))
 os.environ.setdefault("QWEN_PATH", str(QWEN))
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
+
+QWEN3 = STORE / "Qwen3-VL-32B-Instruct"
+Q3_LIB = PROJECT / ".venv/qwen3"
+JUDGES = {"qwen25": QWEN, "qwen3": QWEN3}
+BACKBONES = {"B32": B32, "B16": B16}
+BASELINES = ["FGSM", "PGD", "MI-FGSM", "Gaussian"]
+METHODS = OFFICIAL + ["M-single", "FOA-single", "AnyAttack-mini"] + BASELINES

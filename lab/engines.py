@@ -13,10 +13,10 @@ torch.set_num_threads(min(8, os.cpu_count() or 1))
 
 
 class Vision:
-    def __init__(self):
+    def __init__(self, path=None):
         from transformers import CLIPModel
 
-        clip = CLIPModel.from_pretrained(os.environ["CLIP_PATH"], local_files_only=True)
+        clip = CLIPModel.from_pretrained(path or os.environ["CLIP_PATH"], local_files_only=True)
         self.net = clip.vision_model.to(device).eval().requires_grad_(False)
         self.proj = clip.visual_projection.to(device).eval().requires_grad_(False)
         self.mean = torch.tensor([0.48145466, 0.4578275, 0.40821073], device=device)[
@@ -61,10 +61,10 @@ def tensor(im):
     return to_tensor(im).unsqueeze(0).to(device)
 
 
-def iterate(enc, src, tgt, eps, steps, local):
+def iterate(enc, src, tgt, eps, steps, local, alpha=1, clusters=6):
     x = tensor(src)
     g, p = enc(tensor(tgt))
-    c = centers(p)
+    c = centers(p, clusters)
     z = x.clone()
     trace = []
     for _ in range(steps):
@@ -79,9 +79,11 @@ def iterate(enc, src, tgt, eps, steps, local):
         a, b = enc(crop)
         loss = 1 - (a * g).sum()
         if local:
-            loss = loss + transport(centers(b), c)
+            loss = loss + transport(centers(b, clusters), c)
         grad = torch.autograd.grad(loss, z)[0]
-        z = (x + (z.detach() - grad.sign() / 255 - x).clamp(-eps / 255, eps / 255)).clamp(0, 1)
+        z = (
+            x + (z.detach() - alpha * grad.sign() / 255 - x).clamp(-eps / 255, eps / 255)
+        ).clamp(0, 1)
         trace.append(round(loss.item(), 6))
     return image(z), trace
 
@@ -139,24 +141,61 @@ def mini(enc, src, tgt, eps, path):
     return image((tensor(src) + noise * eps / 255).clamp(0, 1)), []
 
 
+def baseline(enc, src, tgt, method, eps, steps, alpha, decay):
+    """Targeted CLIP cosine-distance baselines plus a random control."""
+    x = tensor(src)
+    radius = eps / 255
+    if method == "Gaussian":
+        return image(
+            (x + (torch.randn_like(x) * radius / 2).clamp(-radius, radius)).clamp(0, 1)
+        ), []
+    goal = enc(tensor(tgt))[0]
+    z = x.clone()
+    if method == "PGD":
+        z = (x + torch.empty_like(x).uniform_(-radius, radius)).clamp(0, 1)
+    momentum = 0
+    trace = []
+    for _ in range(1 if method == "FGSM" else steps):
+        z.requires_grad_()
+        loss = 1 - (enc(z)[0] * goal).sum()
+        grad = torch.autograd.grad(loss, z)[0]
+        if method == "MI-FGSM":
+            momentum = decay * momentum + grad / grad.abs().mean().clamp_min(1e-12)
+            grad = momentum
+        step = radius if method == "FGSM" else alpha / 255
+        z = (x + (z.detach() - step * grad.sign() - x).clamp(-radius, radius)).clamp(0, 1)
+        trace.append(round(loss.item(), 6))
+    return image(z), trace
+
+
 class Judge:
-    def __init__(self):
+    def __init__(self, judge_id="qwen25"):
+        from settings import JUDGES
         from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration
 
-        path = os.environ["QWEN_PATH"]
+        path = JUDGES[judge_id]
+        model_cls = Qwen2_5_VLForConditionalGeneration
+        kwargs = {}
+        if judge_id == "qwen3":
+            from transformers import Qwen3VLForConditionalGeneration
+
+            model_cls = Qwen3VLForConditionalGeneration
+            free = torch.cuda.mem_get_info()[0] // 2**30
+            kwargs = dict(
+                device_map="auto", max_memory={0: f"{max(1, free - 5)}GiB", "cpu": "76GiB"}
+            )
         self.processor = AutoProcessor.from_pretrained(
             path, local_files_only=True, use_fast=False
         )
-        self.model = (
-            Qwen2_5_VLForConditionalGeneration.from_pretrained(
-                path,
-                local_files_only=True,
-                torch_dtype=torch.bfloat16,
-                attn_implementation="sdpa",
-            )
-            .eval()
-            .to(device)
-        )
+        self.model = model_cls.from_pretrained(
+            path,
+            local_files_only=True,
+            torch_dtype=torch.bfloat16,
+            attn_implementation="sdpa",
+            **kwargs,
+        ).eval()
+        if not kwargs:
+            self.model.to(device)
 
     @torch.inference_mode()
     def __call__(self, im, question, max_tokens=12):

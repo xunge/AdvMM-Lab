@@ -35,7 +35,7 @@
         <div>
           <h1 id="title">对抗样本生成</h1>
           <div id="subtitle">
-            原图与目标图配对，生成后复读 PNG，使用本地 Qwen 复核动物类别。
+            原图与目标图配对，生成后复读 PNG，使用本地 Qwen 复核类别。
           </div>
         </div>
         <select id="pick" aria-label="选择实验"></select>
@@ -45,8 +45,17 @@
         <aside>
           <form id="form">
             <h2>实验配置</h2>
-            <label>评估模型</label>
-            <div class="model">Qwen2.5-VL-3B-Instruct</div>
+            <label for="judge_id">评估模型</label>
+            <select id="judge_id" required></select>
+            <small id="modelHint"></small>
+            <label for="preset">实验预设</label>
+            <select id="preset">
+              <option value="">手动配置</option>
+              <option value="quick">快速验证 · FGSM + PGD</option>
+              <option value="paper">论文三方法 · 300 步</option>
+              <option value="controls">基线对照 · 4 种方法</option>
+              <option value="local">单编码器消融 · 2 种方法</option>
+            </select>
             <div class="bar">
               <label>图像配对</label
               ><button type="button" class="link" id="swap">⇄ 交换</button>
@@ -59,7 +68,11 @@
               </button>
             </div>
             <div id="methods"></div>
-            <details>
+            <details open>
+              <summary>梯度基线与随机对照</summary>
+              <div id="baselines"></div>
+            </details>
+            <details id="ablation">
               <summary>探索实验 · 简化方法</summary>
               <div id="lite"></div>
             </details>
@@ -82,10 +95,84 @@
                   required
               /></label>
             </div>
-            <p class="muted">
-              AnyAttack
-              使用单次前向生成，不使用迭代步数。修改配置后会创建新记录。
-            </p>
+            <details id="params">
+              <summary>高级参数与评估设置</summary>
+              <div class="two">
+                <label
+                  >步长 / 255<input
+                    type="number"
+                    id="alpha"
+                    min=".1"
+                    max="16"
+                    step=".1"
+                    value="1"
+                    required
+                /></label>
+                <label
+                  >随机种子<input
+                    type="number"
+                    id="seed"
+                    min="0"
+                    max="2147483647"
+                    value="2023"
+                    required
+                /></label>
+                <label
+                  >动量衰减<input
+                    type="number"
+                    id="decay"
+                    min="0"
+                    max="1"
+                    step=".05"
+                    value="1"
+                    required
+                /></label>
+                <label
+                  >聚类数<input
+                    type="number"
+                    id="clusters"
+                    min="2"
+                    max="32"
+                    value="6"
+                    required
+                /></label>
+                <label
+                  >CLIP 编码器<select id="backbone">
+                    <option>B32</option>
+                    <option>B16</option>
+                  </select></label
+                >
+                <label
+                  >回答上限 / token<input
+                    type="number"
+                    id="tokens"
+                    min="2"
+                    max="64"
+                    value="12"
+                    required
+                /></label>
+              </div>
+              <label
+                >评估问题<select id="question">
+                  <option value="animal">主要动物分类</option>
+                  <option value="object">通用物体分类</option>
+                </select></label
+              >
+              <p class="muted">
+                步长用于迭代方法。编码器用于梯度基线及单编码器方法，mini 固定
+                B32。动量仅用于 MI-FGSM，聚类数仅用于 FOA-single。
+              </p>
+            </details>
+            <label
+              >批量实验<select id="sweep">
+                <option value="">单次运行</option>
+                <option value="eps">预算扫描 · 4 / 8 / 16</option>
+                <option value="steps">步数扫描 · 10 / 50 / 100</option>
+                <option value="judge_id">跨模型对照 · 3B / 32B</option>
+                <option value="backbone">编码器对照 · B32 / B16</option>
+              </select></label
+            >
+            <p id="plan" class="muted"></p>
             <button id="start" class="primary">＋ 提交实验</button>
           </form>
         </aside>
@@ -93,6 +180,7 @@
           <section>
             <div class="bar">
               <h2>图像复核</h2>
+              <button class="link" id="reuse" hidden>复用输入与配置</button>
               <span id="state"></span>
             </div>
             <div id="runconfig"></div>
@@ -131,9 +219,18 @@
             <option value="interrupted">中断</option>
           </select>
         </div>
+        <input
+          type="search"
+          id="search"
+          placeholder="搜索编号、类别、模型或算法"
+          aria-label="搜索任务"
+        />
         <div class="scroll" id="joblist"></div>
       </section>
-      <section class="page" id="compare" hidden><div id="chart"></div></section>
+      <section class="page" id="compare" hidden>
+        <button class="link" id="export">导出分组统计 CSV ↓</button>
+        <div id="chart"></div>
+      </section>
       <section class="page" id="models" hidden>
         <div id="devices"></div>
       </section>

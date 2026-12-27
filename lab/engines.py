@@ -32,6 +32,13 @@ class Vision:
             h.last_hidden_state[:, 1:], dim=-1
         )
 
+    def values(self, x):
+        # V before attention mixing, excluding the class token.
+        h = self.net(pixel_values=(x - self.mean) / self.std, output_hidden_states=True)
+        last = self.net.encoder.layers[-1]
+        v = last.self_attn.v_proj(last.layer_norm1(h.hidden_states[-2]))
+        return F.normalize(v[:, 1:], dim=-1)
+
 
 def centers(x, k=6):
     # Hard assignments are detached. Centroids remain differentiable.
@@ -141,6 +148,46 @@ def mini(enc, src, tgt, eps, path):
     return image((tensor(src) + noise * eps / 255).clamp(0, 1)), []
 
 
+def diverse(x):
+    if torch.rand(()) >= 0.7:
+        return x
+    width = x.shape[-1]
+    side = int(torch.randint(int(width * 0.9), width, ()))
+    top, left = torch.randint(width - side + 1, (2,)).tolist()
+    small = F.interpolate(x, size=(side, side), mode="bilinear", align_corners=False)
+    return F.pad(small, (left, width - side - left, top, width - side - top))
+
+
+def block_views(x, views=4):
+    # Transform only the gradient inputs. The saved sample keeps the original geometry.
+    _, c, h, w = x.shape
+    tiles = (
+        x.reshape(1, c, 2, h // 2, 2, w // 2)
+        .permute(0, 2, 4, 1, 3, 5)
+        .reshape(4, c, h // 2, w // 2)
+    )
+    idx = torch.rand(views, 4).argsort(dim=1)
+    shuffled = tiles[idx.flatten()]
+    angle = torch.randn(views * 4, device=x.device).clamp(-2, 2) * 0.15
+    a, b = angle.cos(), angle.sin()
+    z = torch.zeros_like(a)
+    matrix = torch.stack((a, -b, z, b, a, z), 1).reshape(-1, 2, 3)
+    grid = F.affine_grid(matrix, shuffled.size(), align_corners=False)
+    rotated = F.grid_sample(shuffled, grid, align_corners=False, padding_mode="reflection")
+    return (
+        rotated.reshape(views, 2, 2, c, h // 2, w // 2)
+        .permute(0, 3, 1, 4, 2, 5)
+        .reshape(views, c, h, w)
+    )
+
+
+def smooth_gradient(grad):
+    axis = torch.arange(-3, 4, device=grad.device, dtype=grad.dtype)
+    kernel = torch.softmax(-axis.square() / 4.5, dim=0)
+    weights = torch.outer(kernel, kernel).expand(grad.size(1), 1, 7, 7)
+    return F.conv2d(grad, weights, padding=3, groups=grad.size(1))
+
+
 def baseline(enc, src, tgt, method, eps, steps, alpha, decay):
     """Targeted CLIP cosine-distance baselines plus a random control."""
     x = tensor(src)
@@ -150,6 +197,8 @@ def baseline(enc, src, tgt, method, eps, steps, alpha, decay):
             (x + (torch.randn_like(x) * radius / 2).clamp(-radius, radius)).clamp(0, 1)
         ), []
     goal = enc(tensor(tgt))[0]
+    if method == "V-Align":
+        target_values = enc.values(tensor(tgt))
     z = x.clone()
     if method == "PGD":
         z = (x + torch.empty_like(x).uniform_(-radius, radius)).clamp(0, 1)
@@ -157,9 +206,23 @@ def baseline(enc, src, tgt, method, eps, steps, alpha, decay):
     trace = []
     for _ in range(1 if method == "FGSM" else steps):
         z.requires_grad_()
-        loss = 1 - (enc(z)[0] * goal).sum()
+        point = z
+        if method == "DI-FGSM":
+            point = diverse(z)
+        elif method == "NI-FGSM":
+            point = z - decay * alpha / 255 * momentum
+        elif method == "BSR-CLIP":
+            point = block_views(z)
+        loss = 1 - (enc(point)[0] * goal).sum(-1).mean()
+        if method == "V-Align":
+            # Symmetric nearest-neighbour matching tolerates changes in spatial layout.
+            sim = enc.values(z) @ target_values.transpose(1, 2)
+            local = 1 - (sim.amax(-1).mean() + sim.amax(-2).mean()) / 2
+            loss = (loss + local) / 2
         grad = torch.autograd.grad(loss, z)[0]
-        if method == "MI-FGSM":
+        if method == "TI-FGSM":
+            grad = smooth_gradient(grad)
+        if method in {"MI-FGSM", "NI-FGSM", "BSR-CLIP"}:
             momentum = decay * momentum + grad / grad.abs().mean().clamp_min(1e-12)
             grad = momentum
         step = radius if method == "FGSM" else alpha / 255
@@ -170,12 +233,16 @@ def baseline(enc, src, tgt, method, eps, steps, alpha, decay):
 
 class Judge:
     def __init__(self, judge_id="qwen25"):
-        from settings import JUDGES
+        from settings import EXTRA, JUDGES
         from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration
 
         path = JUDGES[judge_id]
         model_cls = Qwen2_5_VLForConditionalGeneration
         kwargs = {}
+        if judge_id in EXTRA:
+            from transformers import AutoModelForImageTextToText
+
+            model_cls = AutoModelForImageTextToText
         if judge_id == "qwen3":
             from transformers import Qwen3VLForConditionalGeneration
 

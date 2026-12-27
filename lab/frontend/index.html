@@ -35,7 +35,7 @@
         <div>
           <h1 id="title">对抗样本生成</h1>
           <div id="subtitle">
-            原图与目标图配对，生成后复读 PNG，使用本地 Qwen 复核类别。
+            原图与目标图配对，生成后复读 PNG，使用本地多模态模型 复核类别。
           </div>
         </div>
         <select id="pick" aria-label="选择实验"></select>
@@ -53,6 +53,7 @@
               <option value="">手动配置</option>
               <option value="quick">快速验证 · FGSM + PGD</option>
               <option value="paper">论文三方法 · 300 步</option>
+              <option value="transfer">跨模型迁移 · 5 种方法</option>
               <option value="controls">基线对照 · 4 种方法</option>
               <option value="local">单编码器消融 · 2 种方法</option>
             </select>
@@ -71,6 +72,14 @@
             <details open>
               <summary>梯度基线与随机对照</summary>
               <div id="baselines"></div>
+            </details>
+            <details open id="transferBox">
+              <summary>迁移与特征对齐 · 本地适配</summary>
+              <div id="transfer"></div>
+              <small
+                >BSR 仅在计算梯度时变换图像。V-Align 使用 CLIP
+                的注意力值向量。</small
+              >
             </details>
             <details id="ablation">
               <summary>探索实验 · 简化方法</summary>
@@ -155,12 +164,14 @@
               <label
                 >评估问题<select id="question">
                   <option value="animal">主要动物分类</option>
+                  <option value="english">英文分类 · 使用英文标签</option>
                   <option value="object">通用物体分类</option>
                 </select></label
               >
               <p class="muted">
                 步长用于迭代方法。编码器用于梯度基线及单编码器方法，mini 固定
-                B32。动量仅用于 MI-FGSM，聚类数仅用于 FOA-single。
+                B32。动量用于 MI-FGSM、NI-FGSM 和 BSR-CLIP，聚类数仅用于
+                FOA-single。
               </p>
             </details>
             <label
@@ -168,10 +179,11 @@
                 <option value="">单次运行</option>
                 <option value="eps">预算扫描 · 4 / 8 / 16</option>
                 <option value="steps">步数扫描 · 10 / 50 / 100</option>
-                <option value="judge_id">跨模型对照 · 3B / 32B</option>
+                <option value="judge_id">跨模型对照 · 自选模型</option>
                 <option value="backbone">编码器对照 · B32 / B16</option>
               </select></label
             >
+            <div hidden id="judgeList"></div>
             <p id="plan" class="muted"></p>
             <button id="start" class="primary">＋ 提交实验</button>
           </form>

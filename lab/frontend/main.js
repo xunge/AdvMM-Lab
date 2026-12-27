@@ -14,7 +14,7 @@ const state = {
 const names = {
   work: [
     "对抗样本生成",
-    "原图与目标图配对，生成后复读 PNG，使用本地 Qwen 复核类别。",
+    "原图与目标图配对，生成后复读 PNG，使用本地多模态模型 复核类别。",
   ],
   jobs: ["任务中心", "单卡串行执行。重试保留原始记录，创建独立任务。"],
   compare: [
@@ -146,6 +146,22 @@ function options() {
     .join("");
   if (env.judges.some((j) => j.ready && j.id === current))
     $("judge_id").value = current;
+  $("transfer").innerHTML = env.methods
+    .filter((m) => transfer.includes(m.name))
+    .map(option)
+    .join("");
+  $("judgeList").innerHTML = env.judges
+    .map(
+      (j) =>
+        '<label class="option"><input type="checkbox" value="' +
+        esc(j.id) +
+        '" ' +
+        (!j.ready ? "disabled" : j.id === "qwen3" ? "" : "checked") +
+        ">" +
+        esc(j.name) +
+        "</label>",
+    )
+    .join("");
   $("baselines").innerHTML = env.methods
     .filter((m) => baselineNames.includes(m.name))
     .map(option)
@@ -155,16 +171,29 @@ function options() {
     .map(option)
     .join("");
   $("lite").innerHTML = env.methods
-    .filter((m) => !m.revision && !baselineNames.includes(m.name))
+    .filter(
+      (m) =>
+        !m.revision &&
+        !baselineNames.includes(m.name) &&
+        !transfer.includes(m.name),
+    )
     .map(option)
     .join("");
   plan();
 }
+const transfer = ["DI-FGSM", "TI-FGSM", "NI-FGSM", "BSR-CLIP", "V-Align"];
+const hints = {
+  qwen25: "3B · 中文分类",
+  qwen3: "32B · 显存不足时部分加载至 CPU",
+  qwen3_2b: "2B · 轻量 Qwen3",
+  smol: "500M · 推荐英文分类和英文标签",
+  intern: "1B · InternVL3",
+};
 const baselineNames = ["FGSM", "PGD", "MI-FGSM", "Gaussian"];
 const sweeps = {
   eps: [4, 8, 16],
   steps: [10, 50, 100],
-  judge_id: ["qwen25", "qwen3"],
+  judge_id: [],
   backbone: ["B32", "B16"],
 };
 const defaults = {
@@ -180,29 +209,36 @@ const defaults = {
 };
 const once = (m) => m.startsWith("Any") || ["FGSM", "Gaussian"].includes(m);
 const usesClip = (m) =>
-  ["FGSM", "PGD", "MI-FGSM", "M-single", "FOA-single"].includes(m);
+  [...transfer, "FGSM", "PGD", "MI-FGSM", "M-single", "FOA-single"].includes(m);
 const judgeName = (r) =>
   env.judges.find((j) => j.id === (r.judge_id || "qwen25"))?.name ||
   r.qwen_path;
 const selectedMethods = () =>
-  Array.from(document.querySelectorAll("#form input:checked"), (i) => i.value);
+  Array.from(
+    document.querySelectorAll("#form input:checked:not(#judgeList input)"),
+    (i) => i.value,
+  );
 function apply(config, methods) {
   for (const [key, value] of Object.entries(defaults))
     $(key).value = config[key] ?? value;
-  for (const el of document.querySelectorAll("#form input[type=checkbox]"))
+  for (const el of document.querySelectorAll(
+    "#form input[type=checkbox]:not(#judgeList input)",
+  ))
     el.checked = !el.disabled && methods.includes(el.value);
   $("ablation").open = !!$("lite").querySelector(":checked");
   $("sweep").value = "";
   plan();
 }
 function plan() {
+  $("judgeList").hidden = $("sweep").value !== "judge_id";
+  sweeps.judge_id = Array.from(
+    document.querySelectorAll("#judgeList input:checked"),
+    (i) => i.value,
+  );
   const k = $("sweep").value,
-    n = sweeps[k]?.length || 1,
+    n = sweeps[k]?.length ?? 1,
     m = selectedMethods();
-  $("modelHint").textContent =
-    $("judge_id").value === "qwen3"
-      ? "32B · 显存不足时部分加载至 CPU"
-      : "3B · 适合快速验证";
+  $("modelHint").textContent = hints[$("judge_id").value] || "";
   $("plan").textContent =
     n +
     " 个任务 · 共生成 " +
@@ -213,7 +249,19 @@ function plan() {
     $(id).disabled = id === k;
 }
 $("form").onchange = (e) => {
-  if (e.target.matches("input[type=checkbox],#eps,#steps"))
+  if (e.target.id === "question") {
+    const en = { 猫: "cat", 狗: "dog", 熊猫: "panda" };
+    const map =
+      e.target.value === "english"
+        ? en
+        : Object.fromEntries(Object.entries(en).map(([a, b]) => [b, a]));
+    for (const x of img)
+      if (Object.hasOwn(map, x.label)) x.label = map[x.label];
+    inputs();
+  }
+  if (
+    e.target.matches("input[type=checkbox]:not(#judgeList input),#eps,#steps")
+  )
     $("preset").value = "";
   plan();
 };
@@ -224,10 +272,16 @@ $("preset").onchange = () => {
     quick: ["FGSM", "PGD"],
     paper: env.methods.filter((m) => m.revision).map((m) => m.name),
     controls: baselineNames,
+    transfer,
     local: ["M-single", "FOA-single"],
   };
   apply(
-    { steps: { quick: 10, paper: 300, controls: 40, local: 50 }[key] },
+    {
+      question: $("question").value,
+      steps: { quick: 10, paper: 300, controls: 40, transfer: 40, local: 50 }[
+        key
+      ],
+    },
     methods[key],
   );
 };
@@ -255,23 +309,25 @@ $("reuse").onclick = () => {
 };
 $("form").onsubmit = async (e) => {
   e.preventDefault();
-  const methods = Array.from(
-    document.querySelectorAll("input[type=checkbox]:checked"),
-    (i) => i.value,
-  );
+  const methods = selectedMethods();
   if (!methods.length) return notice("请至少选择一种已就绪的方法。");
   const sweep = $("sweep").value;
   if (sweep === "steps" && methods.every(once))
     return notice("步数扫描需要迭代方法");
   if (sweep === "backbone" && !methods.some(usesClip))
     return notice("请选择支持切换编码器的算法");
-  if (sweep === "judge_id" && env.judges.some((j) => !j.ready))
-    return notice("需要两种评估模型均就绪");
+  if (sweep === "judge_id" && sweeps.judge_id.length < 2)
+    return notice("请至少选择两种已就绪的模型");
   if (
     methods.includes("AnyAttack-mini") &&
     (sweep === "backbone" || $("backbone").value === "B16")
   )
     return notice("mini 仅支持 B32");
+  if (
+    $("question").value === "english" &&
+    img.some((x) => !/^[a-z]+$/i.test(x.label))
+  )
+    return notice("英文分类请使用英文标签，例如 cat 和 dog");
   const ids = [];
   $("start").disabled = true;
   try {
@@ -631,12 +687,18 @@ function compare() {
       const key = [
         m,
         judgeName(r),
-        (r.question === "object" ? "物体" : "动物") + "/" + (r.tokens ?? 12),
+        (r.question === "english"
+          ? "英文"
+          : r.question === "object"
+            ? "物体"
+            : "动物") +
+          "/" +
+          (r.tokens ?? 12),
         usesClip(m) ? r.backbone || "B32" : "—",
         r.eps,
         once(m) ? "—" : r.steps,
         once(m) ? "—" : (r.alpha ?? 1),
-        m === "MI-FGSM"
+        ["MI-FGSM", "NI-FGSM", "BSR-CLIP"].includes(m)
           ? "μ=" + (r.decay ?? 1)
           : m === "FOA-single"
             ? "K=" + (r.clusters ?? 6)
@@ -712,7 +774,7 @@ function devices() {
       .map(
         (j) =>
           '<div class="judge"><small>' +
-          (j.id === "qwen3" ? "32B · 自动分配显存" : "3B · 快速评估") +
+          esc(hints[j.id]) +
           "</small><h3>" +
           esc(j.name) +
           '</h3><button type="button" data-judge="' +

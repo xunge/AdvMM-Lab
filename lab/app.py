@@ -29,6 +29,7 @@ from settings import (
     B16,
     B32,
     BASELINES,
+    EXTRA,
     JUDGES,
     LAION,
     METHODS,
@@ -95,6 +96,8 @@ def inventory():
         ]
         + [f"model-{i:05}-of-00014.safetensors" for i in range(1, 15)]
     ]
+    for k, spec in EXTRA.items():
+        files[JUDGES[k].name] = [JUDGES[k] / name for name in spec["files"]]
     models = [
         dict(
             name=name,
@@ -104,6 +107,13 @@ def inventory():
         )
         for name, paths in files.items()
     ]
+    for k, spec in EXTRA.items():
+        entry = next(m for m in models if m["name"] == JUDGES[k].name)
+        entry["path"] = str(JUDGES[k])
+        entry["ready"] = entry["ready"] and all(
+            (JUDGES[k] / name).stat().st_size == size
+            for name, (size, _) in spec["files"].items()
+        )
     available = [m["ready"] for m in models]
     req = {
         "M-Attack": [1, 2, 3],
@@ -126,7 +136,7 @@ def inventory():
             name=v.name,
             ready=available[0]
             if k == "qwen25"
-            else available[-1]
+            else next(m["ready"] for m in models if m["name"] == v.name)
             and all(
                 (Q3_LIB / x / "__init__.py").exists()
                 for x in ["transformers", "tokenizers", "accelerate", "psutil"]
@@ -167,21 +177,23 @@ class Config(BaseModel):
     eps: int = Field(16, ge=1, le=32)
     steps: int = Field(300, ge=1, le=300)
     methods: list[str] = Field(min_length=1, max_length=len(METHODS))
-    judge_id: Literal["qwen25", "qwen3"] = "qwen25"
+    judge_id: str = "qwen25"
     backbone: Literal["B16", "B32"] = "B32"
     alpha: float = Field(1, ge=0.1, le=16)
     decay: float = Field(1, ge=0, le=1)
     clusters: int = Field(6, ge=2, le=32)
     seed: int = Field(2023, ge=0, le=2147483647)
     tokens: int = Field(12, ge=2, le=64)
-    question: Literal["animal", "object"] = "animal"
+    question: Literal["animal", "object", "english"] = "animal"
     src: str = ""
     tgt: str = ""
 
     @model_validator(mode="after")
     def valid(self):
         if (
-            self.source == self.target
+            self.judge_id not in JUDGES
+            or (self.question == "english" and not (self.source + self.target).isascii())
+            or self.source.casefold() == self.target.casefold()
             or len(set(self.methods)) != len(self.methods)
             or not set(self.methods) <= set(METHODS)
         ):
@@ -214,7 +226,9 @@ def enqueue(cfg, images):
         j["id"] == cfg.judge_id and j["ready"] for j in inv["judges"]
     ):
         raise HTTPException(409, "评估模型或独立依赖未就绪")
-    if set(cfg.methods) & set(BASELINES[:3] + ["M-single", "FOA-single", "AnyAttack-mini"]):
+    if set(cfg.methods) & (
+        set(BASELINES + ["M-single", "FOA-single", "AnyAttack-mini"]) - {"Gaussian"}
+    ):
         if not inv["models"][1 if cfg.backbone == "B16" else 2]["ready"]:
             raise HTTPException(409, "所选 CLIP 权重缺失")
         if cfg.backbone == "B16" and "AnyAttack-mini" in cfg.methods:
@@ -306,7 +320,7 @@ def worker(stop):
             if keyname in cfg:
                 cmd.extend(["--" + keyname, str(cfg[keyname])])
         env = os.environ.copy()
-        if cfg.get("judge_id") == "qwen3":
+        if cfg.get("judge_id", "qwen25") != "qwen25":
             env["PYTHONPATH"] = str(Q3_LIB)
         with (d / "worker.log").open("w") as log:
             try:

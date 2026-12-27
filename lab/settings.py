@@ -1,5 +1,6 @@
 """Local paths and immutable source revisions. No model download during inference."""
 
+import json
 import os
 from pathlib import Path
 
@@ -38,6 +39,10 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")
 QWEN3 = STORE / "Qwen3-VL-32B-Instruct"
 Q3_LIB = PROJECT / ".venv/qwen3"
 JUDGES = {"qwen25": QWEN, "qwen3": QWEN3}
+EXTRA = json.loads((ROOT / "judges.json").read_text())
+JUDGES.update({k: STORE / r["repo"].split("/")[-1] for k, r in EXTRA.items()})
 BACKBONES = {"B32": B32, "B16": B16}
 BASELINES = ["FGSM", "PGD", "MI-FGSM", "Gaussian"]
+TRANSFER = ["DI-FGSM", "TI-FGSM", "NI-FGSM", "BSR-CLIP", "V-Align"]
+BASELINES += TRANSFER
 METHODS = OFFICIAL + ["M-single", "FOA-single", "AnyAttack-mini"] + BASELINES

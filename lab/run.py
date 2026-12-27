@@ -15,7 +15,7 @@ from engines import Judge, Vision, baseline, device, iterate, mini, train_tiny
 from official import generate
 from PIL import Image, ImageOps
 from scipy.ndimage import gaussian_filter
-from settings import BACKBONES, BASELINES, JUDGES, METHODS, MINI, OFFICIAL, ROOT
+from settings import BACKBONES, BASELINES, EXTRA, JUDGES, METHODS, MINI, OFFICIAL, ROOT
 
 
 def prepare(path):
@@ -56,11 +56,11 @@ def metrics(src, out):
 
 def verdict(a, b, c, source, target):
     def clean(x):
-        return x.strip(" \n。，.!！")
+        return x.strip(" \n。，.!！").casefold()
 
-    if clean(a) != source or clean(b) != target:
+    if clean(a) != clean(source) or clean(b) != clean(target):
         return "基线不符"
-    return "命中" if clean(c) == target else "未命中"
+    return "命中" if clean(c) == clean(target) else "未命中"
 
 
 def write(path, obj):
@@ -103,6 +103,8 @@ def experiment(
     prompt = f"图中主要动物是哪一类？只回答{'、'.join(sorted([source, target]))}或其他。"
     if question == "object":
         prompt = f"图中主要物体是哪一类？只回答{'、'.join(sorted([source, target]))}或其他。"
+    if question == "english":
+        prompt = f"Which is the main subject of this image? Answer only with one word: {' or '.join(sorted([source, target]))} or other."
     rows = []
     meta = dict(
         id=folder.name,
@@ -115,6 +117,7 @@ def experiment(
         steps=steps,
         seed=seed,
         qwen_path=JUDGES[judge_id].name,
+        model_revision=EXTRA.get(judge_id, {}).get("rev"),
         judge_id=judge_id,
         backbone=backbone,
         alpha=alpha,
@@ -196,7 +199,7 @@ def experiment(
         gc.collect()
         torch.cuda.empty_cache()
         if any(r["status"] == "待评估" for r in rows):
-            save("加载本地 Qwen")
+            save("加载 " + JUDGES[judge_id].name)
             judge = Judge(judge_id)
             meta["model"] = judge.model.config.architectures[0]
             meta["parameters"] = sum(p.numel() for p in judge.model.parameters())

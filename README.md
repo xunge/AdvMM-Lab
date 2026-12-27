@@ -1,6 +1,6 @@
 # VL Lab · 多模态对抗样本生成与评估
 
-本地评估支持 Qwen2.5-VL-3B-Instruct 和 Qwen3-VL-32B-Instruct。工作台支持图像配对、三种官方生成方法、单卡队列、结果复核、统计与报告导出。示例任务为动物类别问答。生成阶段使用作者代码，评估阶段只调用本地模型。
+本地评估支持 Qwen2.5-VL-3B、Qwen3-VL-32B、Qwen3-VL-2B、InternVL3-1B 和 SmolVLM-500M。参见[新增算法调研、模型清单及验证](docs/transfer.md)。工作台支持图像配对、三种官方生成方法、单卡队列、结果复核、统计与报告导出。示例任务为动物类别问答。生成阶段使用作者代码，评估阶段只调用本地模型。
 
 ## 启动
 
@@ -18,15 +18,21 @@ CUDA_VISIBLE_DEVICES=1 ./lab/local.sh app.py
 
 ### 模型切换与批量实验
 
-在「模型与环境」或工作台选择评估模型。32B 使用本机已有的 `$VL_MODELS/Qwen3-VL-32B-Instruct`，14 个分片需另行准备。默认权重根目录见下文。32B 在独立工作进程使用专用依赖，空闲显存不足时会将部分层放入 CPU，速度会下降。新工作站需要额外安装以下依赖。
+在「模型与环境」或工作台选择评估模型。32B 使用本机已有的 `$VL_MODELS/Qwen3-VL-32B-Instruct`，14 个分片需另行准备。默认权重根目录见下文。除 Qwen2.5-VL 外，各模型在独立工作进程使用专用依赖，32B 空闲显存不足时会将部分层放入 CPU，速度会下降。新工作站需要额外安装以下依赖。
 
 ```bash
 .venv/bin/pip install --target .venv/qwen3 --no-deps -r lab/qwen3-requirements.txt
 ```
 
+在安装基础和专用依赖后，执行 `.venv/bin/python scripts/fetch_judges.py` 安装或校验三个新增模型。可附加 smol、intern、qwen3_2b 中的一个或多个 ID。安装后可通过以下命令运行英文单样本实验。
+
+```bash
+./lab/local.sh run.py --judge_id intern --question english --source cat --target dog --eps 8 --steps 10 --methods DI-FGSM TI-FGSM NI-FGSM BSR-CLIP V-Align
+```
+
 - 可按预算、步数、评估模型或编码器扫描。浏览器将各配置分别提交至串行队列。跨模型对照会重新生成，严格配对时请核对 JSON 中输出的 SHA-256。
 - FGSM、随机起点 PGD 和 MI-FGSM 使用单个 CLIP 编码器，以目标图像嵌入的余弦距离为损失。Gaussian 是标准差为预算一半、按预算截断的随机噪声对照。三种论文方法沿用作者编码器。
-- 高级配置支持步长 0.1–16（像素单位）、随机种子、MI-FGSM 动量 0–1、FOA-single 聚类数 2–32、CLIP B16/B32、动物或通用物体提问和 2–64 个回答 token。FGSM、Gaussian 和 AnyAttack 系列忽略迭代步数及步长。CSV 保存任务级配置，仅相应方法使用特有参数。
+- 高级配置支持步长 0.1–16（像素单位）、随机种子、MI-FGSM、NI-FGSM、BSR-CLIP 动量 0–1、FOA-single 聚类数 2–32、CLIP B16/B32、动物、通用物体或英文分类提问和 2–64 个回答 token。FGSM、Gaussian 和 AnyAttack 系列忽略迭代步数及步长。CSV 保存任务级配置，仅相应方法使用特有参数。
 - 可复用历史图像和参数、按模型或类别搜索任务、下载分组统计 CSV。见[工作台截图](docs/verification/multi-model.png)。
 
 ### 全新工作站
@@ -49,7 +55,7 @@ python3.12 -m venv .venv
 1. 上传两张不同的 PNG 或 JPEG，填写对应的动物或物体类别。图像会校正方向并居中裁剪为 224 × 224 RGB。原始上传文件不长期保存，保留用于计算的无损基准图。
 2. 选择方法。默认使用三个官方入口的本地验证配置。M-Attack 和 FOA-Attack 均采用各自仓库的 ensemble_3models.yaml，设置单样本、三个编码器、300 步、预算 16/255。AnyAttack 使用官方 demo.py 与 coco_bi.pt。界面单编码器与 mini 为单独的探索项。
 3. 任务中心查看排队、执行、取消、失败和重试状态。取消时终止该任务的进程组，重试新建任务编号。意外重启会标记中断项，排队项保留。CLI 直接运行不经过队列，避免与网页任务同时占用同一卡。
-4. 工作台切换算法，点击图像放大。绝对差图放大 12 倍。PNG 复读超限则不评分，保留失败记录。单张生成时间包含子进程、权重加载及图片保存，未计入后续 Qwen 评估。
+4. 工作台切换算法，点击图像放大。绝对差图放大 12 倍。PNG 复读超限则不评分，保留失败记录。单张生成时间包含子进程、权重加载及图片保存，未计入后续多模态模型评估。
 5. 下载 JSON、CSV 与自包含 HTML。算法对比按方法、预算、步数及设备分组，有效分母仅包含原图与目标类别正确且成功完成评估的记录。相同图像重复运行也会分别计数。历史中的单次任务不是独立数据集。
 
 ## 复查

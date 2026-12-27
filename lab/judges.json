@@ -1,0 +1,156 @@
+{
+  "smol": {
+    "repo": "HuggingFaceTB/SmolVLM-500M-Instruct",
+    "rev": "753c1752602b5e739af7a7fa6947a635051897a3",
+    "files": {
+      "added_tokens.json": [
+        4739,
+        "71dc811700b6aa9274d3697ee7d4fb2d5375e766"
+      ],
+      "chat_template.json": [
+        516,
+        "510ce0da08797a605b226604f558662fbba02b7c"
+      ],
+      "config.json": [
+        7339,
+        "d2a7bdf9e204095994fa15a3160a28e4c1fbd505"
+      ],
+      "generation_config.json": [
+        136,
+        "14051e31eab5938a09976bf8c3e4769491f53a80"
+      ],
+      "merges.txt": [
+        466391,
+        "69503b13f727ba3812b6803e97442a6de05ef5eb"
+      ],
+      "model.safetensors": [
+        1015025832,
+        "d05b567eeaf534e83d375551f068ed57b5f52d37c657197f644af5ef9db091a2"
+      ],
+      "preprocessor_config.json": [
+        486,
+        "893236748032d4bf033823d6a4a0d62b78b6bc0e"
+      ],
+      "processor_config.json": [
+        68,
+        "b3b1deadd0e6e18c2070fdb0c29074892ea58ffe"
+      ],
+      "special_tokens_map.json": [
+        1069,
+        "647565708c361dc42350b5c7b79c46a4ff153b18"
+      ],
+      "tokenizer.json": [
+        3548256,
+        "a4005d1cf3170a31600a5c96f95768166cbc2b28"
+      ],
+      "tokenizer_config.json": [
+        28336,
+        "232c583dd25339ca8d9b30ca71e6703e69ab26ae"
+      ],
+      "vocab.json": [
+        800662,
+        "0ad5ecc2035b7031b88afb544ee95e2d49baa484"
+      ]
+    }
+  },
+  "intern": {
+    "repo": "OpenGVLab/InternVL3-1B-hf",
+    "rev": "014c0583a0d4bedf29fbe2dbff4f865eb998e171",
+    "files": {
+      "added_tokens.json": [
+        811,
+        "0a9f9d06987f6742b9b7400602993942f6e420b8"
+      ],
+      "chat_template.jinja": [
+        481,
+        "0b19f45e0cd40b10374f24065639b0c2eee18a22"
+      ],
+      "config.json": [
+        1958,
+        "e0336914450974196aeb8cadc4708f67e213433b"
+      ],
+      "generation_config.json": [
+        126,
+        "ca5b455bc4e6053fd7d790c2bc01b7f9dd312154"
+      ],
+      "merges.txt": [
+        1671853,
+        "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+      ],
+      "model.safetensors": [
+        1876478048,
+        "fdf8d51c7db5e31938300642b1bebce7f28592a2adefafc931cb8c21a8395517"
+      ],
+      "preprocessor_config.json": [
+        666,
+        "a7b376e0a83f26eaa784db792ef61be7aac5494f"
+      ],
+      "processor_config.json": [
+        72,
+        "e543bcb3b7550029f450d28cf138706d7f9a5ef5"
+      ],
+      "special_tokens_map.json": [
+        877,
+        "253d50d9027f558bd5478163a49ccd263fc27959"
+      ],
+      "tokenizer.json": [
+        11423732,
+        "7cc80b7e20adf8bf6f6ca442bf1abfac8056bb3b7d3e0b11c9d497d3e79398c9"
+      ],
+      "tokenizer_config.json": [
+        6861,
+        "2f1a515133aa18a5f828c497aba8b7e81056b3b0"
+      ],
+      "vocab.json": [
+        2776833,
+        "4783fe10ac3adce15ac8f358ef5462739852c569"
+      ]
+    }
+  },
+  "qwen3_2b": {
+    "repo": "Qwen/Qwen3-VL-2B-Instruct",
+    "rev": "89644892e4d85e24eaac8bacfd4f463576704203",
+    "files": {
+      "chat_template.json": [
+        5502,
+        "e49e75bdda104c8de941eb20e0b3765184fb27bc"
+      ],
+      "config.json": [
+        1505,
+        "0cd8c646eb55794594b14fefcd1d3acea5cc000f"
+      ],
+      "generation_config.json": [
+        269,
+        "7bb37933d2d86e4ceaabcc6540be989658f238e9"
+      ],
+      "merges.txt": [
+        1671839,
+        "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0"
+      ],
+      "model.safetensors": [
+        4255140312,
+        "7de1838c87a5349b016c26a1c3f7d2bc400a3d485f95ef39a7059ffd734977a0"
+      ],
+      "preprocessor_config.json": [
+        390,
+        "2ea84a437d448ff71b08df68fdd949d5cc4ebb64"
+      ],
+      "tokenizer.json": [
+        7032403,
+        "c6cc1014128b19d1fc46b1d30a23e3b1d35db421"
+      ],
+      "tokenizer_config.json": [
+        10868,
+        "d3d3763207692c78780f4bf42d4dadf49a5c8012"
+      ],
+      "video_preprocessor_config.json": [
+        385,
+        "3ba673a5ad7d4d13f54155ecd38b2a94a6dac8fe"
+      ],
+      "vocab.json": [
+        2776833,
+        "4783fe10ac3adce15ac8f358ef5462739852c569"
+      ]
+    }
+  }
+}

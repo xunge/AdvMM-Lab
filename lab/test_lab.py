@@ -76,6 +76,46 @@ class Metrics(unittest.TestCase):
                 report(path)
 
 
+class Extensions(unittest.TestCase):
+    def test_english_verdict(self):
+        self.assertEqual(run.verdict("Cat.", "Dog.", "dog", "cat", "dog"), "命中")
+        self.assertEqual(run.verdict("A cat", "Dog.", "dog", "cat", "dog"), "基线不符")
+        self.assertEqual(run.verdict("cat", "dog", "dog and cat", "cat", "dog"), "未命中")
+
+    def test_local_methods(self):
+        import torch
+        from engines import baseline
+        from settings import TRANSFER
+        from torch.nn import functional as F
+
+        class Tiny:
+            def __call__(self, x):
+                return F.normalize(x.mean((-2, -1)), dim=1), None
+
+            def values(self, x):
+                return F.normalize(
+                    F.adaptive_avg_pool2d(x, (2, 2)).flatten(2).transpose(1, 2), dim=-1
+                )
+
+        src = Image.new("RGB", (32, 32), (130, 40, 30))
+        tgt = Image.new("RGB", (32, 32), (20, 150, 150))
+        for method in TRANSFER:
+            with self.subTest(method=method):
+                torch.manual_seed(42)
+                out, trace = baseline(Tiny(), src, tgt, method, 3, 4, 1, 0.9)
+                self.assertEqual(len(trace), 4)
+                self.assertTrue(0 < run.metrics(src, out)["linf"] <= 3)
+
+    def test_registry(self):
+        from settings import EXTRA, TRANSFER
+
+        for model in EXTRA:
+            cfg = app.Config(
+                source="cat", target="dog", judge_id=model, question="english", methods=TRANSFER
+            )
+            self.assertEqual(cfg.judge_id, model)
+
+
 class API(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

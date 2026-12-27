@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VL Lab · 视觉语言模型实验室</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script defer src="/main.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="container bar">
+        <div class="brand">
+          <svg viewBox="0 0 38 35" width="32" height="32">
+            <path
+              stroke="#67e7c6"
+              fill="none"
+              stroke-linecap="round"
+              stroke-width="6"
+              d="M4 15v6m10-13v18M24 4v26m10-18v11"
+            /></svg
+          >VL Lab
+        </div>
+        <nav>
+          <button data-page="work" class="on">实验工作台</button
+          ><button data-page="jobs">任务中心</button
+          ><button data-page="compare">算法对比</button
+          ><button data-page="models">模型与环境</button>
+        </nav>
+        <div id="gpu">设备检测中</div>
+      </div>
+    </header>
+    <main class="container">
+      <div class="bar heading">
+        <div>
+          <h1 id="title">对抗样本生成</h1>
+          <div id="subtitle">
+            原图与目标图配对，生成后复读 PNG，使用本地 Qwen 复核动物类别。
+          </div>
+        </div>
+        <select id="pick" aria-label="选择实验"></select>
+      </div>
+      <div id="notice" hidden role="status"></div>
+      <div id="work" class="page">
+        <aside>
+          <form id="form">
+            <h2>实验配置</h2>
+            <label>评估模型</label>
+            <div class="model">Qwen2.5-VL-3B-Instruct</div>
+            <div class="bar">
+              <label>图像配对</label
+              ><button type="button" class="link" id="swap">⇄ 交换</button>
+            </div>
+            <div class="two" id="inputs"></div>
+            <div class="bar">
+              <label>生成算法</label
+              ><button class="link" type="button" id="reset">
+                恢复论文配置
+              </button>
+            </div>
+            <div id="methods"></div>
+            <details>
+              <summary>探索实验 · 简化方法</summary>
+              <div id="lite"></div>
+            </details>
+            <div class="two">
+              <label
+                >预算 / 255<input
+                  id="eps"
+                  type="number"
+                  min="1"
+                  max="32"
+                  value="16"
+                  required /></label
+              ><label
+                >迭代步数<input
+                  id="steps"
+                  type="number"
+                  min="1"
+                  max="300"
+                  value="300"
+                  required
+              /></label>
+            </div>
+            <p class="muted">
+              AnyAttack
+              使用单次前向生成，不使用迭代步数。修改配置后会创建新记录。
+            </p>
+            <button id="start" class="primary">＋ 提交实验</button>
+          </form>
+        </aside>
+        <div class="stack">
+          <section>
+            <div class="bar">
+              <h2>图像复核</h2>
+              <span id="state"></span>
+            </div>
+            <div id="runconfig"></div>
+            <div id="progress"></div>
+            <div class="tabs" id="tabs"></div>
+            <div id="pictures" class="pictures"></div>
+            <div id="answers"></div>
+            <div id="actions" class="actions"></div>
+          </section>
+          <section>
+            <div class="bar">
+              <h2>本次结果</h2>
+              <div id="downloads" class="actions"></div>
+            </div>
+            <div class="scroll" id="results"></div>
+            <div id="notes"></div>
+            <div id="plot"></div>
+            <details>
+              <summary>实验参数与版本记录</summary>
+              <pre id="raw"></pre>
+            </details>
+          </section>
+        </div>
+      </div>
+      <section class="page" id="jobs" hidden>
+        <div class="bar">
+          <h2>任务记录</h2>
+          <select id="filter" aria-label="筛选状态">
+            <option value="">全部状态</option>
+            <option value="running">运行中</option>
+            <option value="queued">排队中</option>
+            <option value="done">已结束</option>
+            <option value="failed">失败</option>
+            <option value="cancelled">已取消</option>
+            <option value="interrupted">中断</option>
+          </select>
+        </div>
+        <div class="scroll" id="joblist"></div>
+      </section>
+      <section class="page" id="compare" hidden><div id="chart"></div></section>
+      <section class="page" id="models" hidden>
+        <div id="devices"></div>
+      </section>
+      <footer>
+        VL LAB　 /　 LOCAL EXPERIMENTS
+        <a href="/docs" target="_blank">接口文档 ↗</a>
+      </footer>
+    </main>
+    <dialog id="zoom">
+      <form method="dialog"><button aria-label="关闭">关闭 ×</button></form>
+      <img id="large" alt="图片放大预览" />
+      <div id="caption"></div>
+    </dialog>
+  </body>
+</html>

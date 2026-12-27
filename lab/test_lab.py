@@ -1,52 +1,173 @@
-import io,json,unittest,tempfile
-from unittest.mock import patch
-from pathlib import Path
-from PIL import Image
-import app,run
-from report import report
+"""Small deterministic tests, independent of production queue, CUDA and weights."""
 
-class Tests(unittest.TestCase):
-    def test_metrics(self):
-        x=Image.new('RGB',(224,224),'red')
-        self.assertEqual(run.metrics(x,x),dict(ssim=1,psnr='∞',linf=0))
-        self.assertEqual(run.metrics(x,Image.new('RGB',x.size,(247,0,0)))['linf'],8)
-        with self.assertRaises(ValueError):run.metrics(x,x.resize((12,12)))
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import app
+import run
+from batch import summary
+from fastapi.testclient import TestClient
+from PIL import Image
+from report import report
+from settings import OFFICIAL
+
+
+class Metrics(unittest.TestCase):
+    def test_pixels_and_shape(self):
+        x = Image.new("RGB", (224, 224), "red")
+        self.assertEqual(run.metrics(x, x), dict(ssim=1, psnr="∞", linf=0))
+        self.assertEqual(run.metrics(x, Image.new("RGB", x.size, (247, 0, 0)))["linf"], 8)
+        with self.assertRaises(ValueError):
+            run.metrics(x, x.resize((12, 12)))
+
     def test_verdict(self):
-        for a,b,c,expected in [('猫','狗','狗。','命中'),('猫','狗','猫','未命中'),('狗','狗','狗','基线不符')]:
-            self.assertEqual(run.verdict(a,b,c,'猫','狗'),expected)
-    def request(self,path,body=None):
-        class Client:
-            def makefile(self,*args):return io.BytesIO(raw)
-            def sendall(self,b):reply.write(b)
-        reply=io.BytesIO()
-        data=json.dumps(body).encode() if body is not None else b''
-        method='POST' if data else 'GET'
-        raw=(f'{method} {path} HTTP/1.0\r\nOrigin: http://127.0.0.1:8765\r\nContent-Type: application/json\r\nContent-Length: {len(data)}\r\n\r\n').encode()+data
-        app.Handler(Client(),('127.0.0.1',0),None)
-        head,body=reply.getvalue().split(b'\r\n\r\n',1)
-        return int(head.split()[1]),body
-    def test_history(self):
-        self.assertEqual(self.request('/')[0],200)
-        code,data=self.request('/api')
-        self.assertEqual(code,200)
-        r=json.loads(data)['history'][-1]
-        for name in ['source.png','results.csv','result.json','report.html']:
-            self.assertEqual(self.request('/runs/'+r['id']+'/'+name)[0],200)
-        self.assertEqual(self.request('/runs/../app.py')[0],404)
-        self.assertEqual(self.request('/run',{})[0],400)
-    def test_submission(self):
-        payload=dict(source='猫',target='狗',eps=8,steps=10,methods=['M-single'])
-        with patch('app.threading.Thread') as th:
-            try:
-                self.assertEqual(self.request('/run',payload)[0],202)
-                th.return_value.start.assert_called_once()
-                self.assertEqual(self.request('/run',payload)[0],409)
-            finally:app.lock.release()
-    def test_official_adapter(self):
-        with tempfile.TemporaryDirectory() as d:
-            path=Path(d)
-            (path/'demo.py').touch(); ck=path/'coco_bi.pt';ck.touch()
-            with patch.dict('os.environ',ANY_ROOT=d,ANY_CKPT=str(ck)),patch('engines.subprocess.run') as call:
-                run.official_any(path/'x.png',path/'y.png',path/'out.png')
-                self.assertEqual(call.call_args.args[0][2:],['--decoder_path',str(ck),'--clean_image_path',d+'/x.png','--target_image_path',d+'/y.png','--output_path',d+'/out.png'])
-if __name__=='__main__':unittest.main()
+        for a, b, c, expected in [
+            ("猫", "狗", "狗。", "命中"),
+            ("猫", "狗", "猫", "未命中"),
+            ("狗", "狗", "狗", "基线不符"),
+            ("猫", "猫", "狗", "基线不符"),
+        ]:
+            self.assertEqual(run.verdict(a, b, c, "猫", "狗"), expected)
+
+    def test_missing_not_zero(self):
+        s = summary([dict(methods=OFFICIAL, rows=[dict(method=OFFICIAL[0], status="未命中")])])
+        self.assertEqual(s[OFFICIAL[0]]["hit_rate_evaluated"], 0)
+        self.assertIsNone(s[OFFICIAL[1]]["hit_rate_evaluated"])
+
+    def test_no_fallback(self):
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch("run.generate", side_effect=FileNotFoundError("missing")),
+            patch("run.Judge") as judge,
+        ):
+            result = run.experiment(
+                run.ROOT / "samples/cat.png",
+                run.ROOT / "samples/dog.png",
+                folder=Path(d) / "failed",
+            )
+            self.assertEqual(result["status"], "任务失败")
+            self.assertEqual([x["method"] for x in result["rows"]], OFFICIAL)
+            self.assertFalse(judge.called)
+
+    def test_png_budget_and_report(self):
+        def excessive(method, a, b, dest, eps, steps):
+            Image.new("RGB", (224, 224), "black").save(dest)
+            return {}
+
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch("run.generate", side_effect=excessive),
+            patch("run.Judge") as judge,
+        ):
+            path = Path(d) / "test"
+            result = run.experiment(
+                run.ROOT / "samples/cat.png",
+                run.ROOT / "samples/dog.png",
+                folder=path,
+                methods=["AnyAttack"],
+            )
+            self.assertEqual(result["rows"][0]["status"], "超限")
+            self.assertFalse(judge.called)
+            (path / "AnyAttack.png").write_bytes(b"corrupt")
+            with self.assertRaises(ValueError):
+                report(path)
+
+
+class API(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name)
+        for name in ["DATA", "RUNS"]:
+            p = patch.object(app, name, base / name)
+            p.start()
+            self.addCleanup(p.stop)
+        inventory = patch(
+            "app.inventory",
+            return_value={"methods": [{"name": m, "missing": []} for m in OFFICIAL]},
+        )
+        inventory.start()
+        self.addCleanup(inventory.stop)
+        app.init()
+        self.c = TestClient(app.app)
+        self.addCleanup(self.c.close)
+        self.payload = {"source": "猫", "target": "狗", "methods": OFFICIAL}
+
+    def enqueue(self):
+        r = self.c.post("/api/jobs", json=self.payload)
+        self.assertEqual(r.status_code, 202)
+        return r.json()["id"]
+
+    def test_upload(self):
+        self.assertEqual(self.c.get("/").status_code, 200)
+        self.assertEqual(self.c.get("/api/jobs").json(), [])
+        for invalid in [
+            {"source": "狗"},
+            {"eps": 65},
+            {"src": "XXXX"},
+            {"methods": ["other"]},
+            {"methods": []},
+        ]:
+            self.assertGreaterEqual(
+                self.c.post("/api/jobs", json={**self.payload, **invalid}).status_code,
+                400,
+            )
+        self.assertEqual(
+            self.c.post(
+                "/api/jobs",
+                json=self.payload,
+                headers={"Origin": "https://example.org"},
+            ).status_code,
+            403,
+        )
+
+    def test_order_cancel_retry(self):
+        first, second = self.enqueue(), self.enqueue()
+        self.assertEqual(app.claim()["id"], first)
+        self.assertEqual(
+            self.c.post("/api/jobs/" + second + "/cancel", json={}).status_code, 200
+        )
+        self.assertIsNone(app.claim())
+        self.assertEqual(
+            self.c.post("/api/jobs/" + first + "/cancel", json={}).status_code, 200
+        )
+        app.setstate(first, "failed")
+        self.assertEqual(app.info(first)["state"], "cancelled")
+        retry = self.c.post("/api/jobs/" + first + "/retry", json={}).json()["id"]
+        self.assertNotEqual(first, retry)
+        self.assertEqual(app.claim()["id"], retry)
+        app.init()
+        self.assertEqual(app.info(retry)["state"], "interrupted")
+
+    def test_log_progress(self):
+        key = self.enqueue()
+        app.claim()
+        d = app.RUNS / key
+        d.mkdir()
+        (d / "result.json").write_text(json.dumps({"status": "生成 FOA-Attack"}))
+        (d / "FOA-Attack.log").write_text("Attack progress: 15%| 45/300 [00:33<01:36]")
+        self.assertEqual(app.info(key)["progress"]["current"], 45)
+
+    def test_artifact_rules(self):
+        key = self.enqueue()
+        root = app.RUNS / key
+        root.mkdir()
+        (root / "result.json").write_text('{"rows":[]}')
+        self.assertEqual(self.c.get("/api/jobs/" + key + "/files/result.json").status_code, 200)
+        for f in ["worker.log", "app.py", "other.png"]:
+            self.assertEqual(self.c.get("/api/jobs/" + key + "/files/" + f).status_code, 404)
+
+    def test_queue_archived(self):
+        key = self.enqueue()
+        result = app.RUNS / key
+        result.mkdir()
+        (result / "result.json").write_text('{"rows":[{"trace":[1,2]}]}')
+        self.assertNotIn("trace", self.c.get("/api/jobs").json()[0]["rows"][0])
+        self.assertEqual(self.c.get("/api/jobs/" + key).json()["rows"][0]["trace"], [1, 2])
+
+
+if __name__ == "__main__":
+    unittest.main()

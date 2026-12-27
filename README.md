@@ -1,0 +1,76 @@
+# VL Lab · 多模态对抗样本生成与评估
+
+在本地运行 Qwen2.5-VL-3B-Instruct。工作台支持图像配对、三种官方生成方法、单卡队列、结果复核、统计与报告导出。示例任务为动物类别问答。生成阶段使用作者代码，评估阶段只调用本地模型。
+
+## 启动
+
+当前工作站已经安装项目级 Python 3.12 环境。以下命令从仓库根目录执行。
+
+```bash
+CUDA_VISIBLE_DEVICES=1 ./lab/local.sh app.py
+```
+
+在本机打开 [工作台](http://127.0.0.1:8765) 或 [API 文档](http://127.0.0.1:8765/docs)。未指定设备时，启动脚本选择空闲显存最多的 GPU。程序只监听本机，不需要外部模型 API 密钥。启动前若已有同一服务，可直接打开。单节点 Linux 部署，不提供多用户认证。
+
+### 全新工作站
+
+准备 Python 3.12、Git、curl 和支持 CUDA 的驱动。使用与本机对应的 PyTorch 2.8 CUDA 构建。以下安装适用于本项目使用的 Linux NVIDIA 工作站。
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/pip install -r lab/requirements.txt
+.venv/bin/python -c 'import torch; print(torch.__version__,torch.cuda.get_device_name())'
+.venv/bin/python scripts/setup.py --fetch
+.venv/bin/python scripts/setup.py
+./lab/local.sh app.py
+```
+
+默认权重库为 `$HOME/share/model`，可用 `VL_MODELS` 覆盖。准备脚本固定 Git 版本并检查 SHA-256。只在显式指定 `--fetch` 时下载缺失项，已存在且校验失败的文件须单独核查。未发布的自训 mini 权重可选。第三方代码和模型保留原许可，均未打入 Git。旧工作站的一次性迁移记录见 [权重清单](docs/migrated.sha256)，勿在新机器上运行迁移脚本。
+
+## 实验操作
+
+1. 上传两张不同的 PNG 或 JPEG，填写对应的动物类别。图像会校正方向并居中裁剪为 224 × 224 RGB。原始上传文件不长期保存，保留用于计算的无损基准图。
+2. 选择方法。默认使用三个官方入口的本地验证配置。M-Attack 和 FOA-Attack 均采用各自仓库的 ensemble_3models.yaml，设置单样本、三个编码器、300 步、预算 16/255。AnyAttack 使用官方 demo.py 与 coco_bi.pt。界面单编码器与 mini 为单独的探索项。
+3. 任务中心查看排队、执行、取消、失败和重试状态。取消时终止该任务的进程组，重试新建任务编号。意外重启会标记中断项，排队项保留。CLI 直接运行不经过队列，避免与网页任务同时占用同一卡。
+4. 工作台切换算法，点击图像放大。绝对差图放大 12 倍。PNG 复读超限则不评分，保留失败记录。单张生成时间包含子进程、权重加载及图片保存，未计入后续 Qwen 评估。
+5. 下载 JSON、CSV 与自包含 HTML。算法对比按方法、预算、步数及设备分组，有效分母仅包含原图与目标类别正确且成功完成评估的记录。相同图像重复运行也会分别计数。历史中的单次任务不是独立数据集。
+
+## 复查
+
+```bash
+# 默认样本、清单批量、作者首对图像（第三条需运行中的服务）
+./lab/local.sh run.py
+./lab/local.sh batch.py pairs.csv
+.venv/bin/python scripts/reference_case.py
+
+# 文件审计、接口测试
+.venv/bin/python scripts/audit_reference.py
+CUDA_VISIBLE_DEVICES='' ./lab/local.sh -m unittest -v
+# 完整三方法记录，路径相对 lab/，可一次传多个
+./lab/local.sh verify_run.py runs/任务编号 --caption
+```
+
+使用实际编号替换“任务编号”。批量清单的图像相对 CSV 解析。审计脚本检查版本号、配置、逐步记录、PNG 摘要、像素上限、差分图、CSV 与判定一致性。可选的英文描述由本地 Qwen 生成，无外部裁判。参见 [验证范围与结果](docs/verification/README.md)。
+
+## 模块
+
+|位置|作用|
+|---|---|
+|lab/frontend|原生 HTML、CSS、JavaScript，调用同源 JSON 接口|
+|lab/app.py|FastAPI、SQLite 任务状态、单卡后台工作进程与下载|
+|lab/settings.py|共用路径、仓库与提交版本|
+|lab/official.py|官方生成入口、离线权重映射、本地日志|
+|lab/engines.py|本地 Qwen 推理与独立简化方法|
+|lab/run.py、batch.py|单次实验、批量实验和分母统计|
+|lab/report.py、verify_run.py|离线报告及独立复核|
+|data/、lab/runs/、lab/batches/|运行时队列、实验产物及批量清单，默认不提交|
+|docs/prototype/|早期设计稿与模拟原型，非实测依据|
+|scripts/|依赖准备、模型迁移和作者样本检查|
+
+## API 约定
+
+- GET /api/models 返回本机 GPU、权重路径与方法可用性。
+- POST /api/jobs 接受 source、target、methods、eps、steps 与可选 src、tgt。图片为无前缀 Base64。响应 202 表示入队。
+- GET /api/jobs 返回摘要。GET /api/jobs/{id} 返回原始追踪数据。
+- POST /api/jobs/{id}/cancel 与 /retry 控制任务。
+- GET /api/jobs/{id}/files/{name} 仅允许该任务下的 PNG 和指定报告。

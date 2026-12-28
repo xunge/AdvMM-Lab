@@ -1,0 +1,67 @@
+[
+  {
+    "id": "20261228-044447-18d4eb7d",
+    "config": {
+      "dataset": "cifar10",
+      "count": 25,
+      "methods": [
+        "MI-FGSM",
+        "MPC-CLIP",
+        "AnyAttack"
+      ],
+      "judges": [
+        "qwen3_2b",
+        "qwen25"
+      ],
+      "defenses": [
+        "jpeg",
+        "csr",
+        "ttc"
+      ],
+      "budgets": [
+        16
+      ],
+      "steps": 20,
+      "seed": 2023,
+      "backbone": "B32",
+      "alpha": 1,
+      "decay": 1
+    },
+    "prompt": "Which object is in this image? Choose one: airplane, car, bird, cat, deer, dog, frog, horse, ship, truck. Answer with one word.",
+    "seconds": 81,
+    "total": 1000
+  },
+  {
+    "id": "20261228-044558-c07c542d",
+    "config": {
+      "dataset": "imagenette",
+      "count": 10,
+      "methods": [
+        "IAU-FOA-2",
+        "MPC-CLIP",
+        "MI-FGSM",
+        "AnyAttack"
+      ],
+      "judges": [
+        "qwen3_2b",
+        "qwen25"
+      ],
+      "defenses": [
+        "jpeg",
+        "csr",
+        "ttc"
+      ],
+      "budgets": [
+        16
+      ],
+      "steps": 20,
+      "seed": 2023,
+      "backbone": "B32",
+      "alpha": 1,
+      "decay": 1
+    },
+    "prompt": "Which object is in this image? Choose one: fish, dog, cassette, chainsaw, church, horn, truck, pump, golfball, parachute. Answer with one word.",
+    "seconds": 212,
+    "total": 480
+  }
+]

@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/studio.css" />
     <script defer src="/main.js"></script>
     <script defer src="/research.js"></script>
+    <script defer src="/papers.js"></script>
   </head>
   <body>
     <header>
@@ -46,6 +47,17 @@
             >
               <path d="M5 3h14v18H5z M9 8h6 M9 12h6 M9 16h3" /></svg
             >批量评测</button
+          ><button data-page="papers">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.65"
+            >
+              <path d="M5 3h14v18H5zM8 7h8M8 11h8M8 15h4" /></svg
+            >论文复现</button
           ><button data-page="corpus" class="">
             <svg
               width="18"
@@ -346,6 +358,29 @@
           </div>
         </section>
       </div>
+      <div class="page" id="papers" hidden>
+        <section>
+          <div class="bar">
+            <h2>方法与复现范围</h2>
+            <button id="paperPlan" class="primary">载入 10 对评测方案</button>
+          </div>
+          <div id="bibliography"></div>
+        </section>
+        <section>
+          <div class="bar">
+            <h2>实测对照</h2>
+            <button class="link" id="reloadPapers">刷新记录</button>
+          </div>
+          <div class="bar">
+            <select aria-label="论文评测记录" id="paperStudy"></select>
+            <div class="actions">
+              <select id="paperJudge" aria-label="评估模型"></select
+              ><button id="paperDetail">完整分析 →</button>
+            </div>
+          </div>
+          <div id="paperStats"></div>
+        </section>
+      </div>
       <div class="page" id="bench" hidden>
         <div class="studyGrid">
           <section>
@@ -366,8 +401,8 @@
               <label>生成方法</label>
               <div id="generators" class="checks"></div>
               <small
-                >论文方法沿用各自编码器，M-Attack 和 FOA-Attack
-                耗时较长。</small
+                >IAU-FOA-2 固定使用 B/16 和 B/32，MPC-CLIP
+                为纯图像消融。参数差异见「论文复现」。</small
               >
               <label>扰动预算 / 255</label>
               <div id="budgets"></div>
@@ -407,6 +442,10 @@
               </div>
               <label>防御处理 · 始终保留未处理对照</label>
               <div id="defenses"></div>
+              <small
+                >CSR、TTC 使用 CLIP B/32
+                预处理，原图与目标图也会经过相同处理。</small
+              >
               <p id="estimate"></p>
               <button class="primary" id="submitStudy">提交批量评测</button>
             </form>

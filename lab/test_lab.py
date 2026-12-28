@@ -128,6 +128,34 @@ class Extensions(unittest.TestCase):
                 run_group(pairs), run_group(pairs[:1]) + run_group(pairs[1:]), method
             )
 
+    def test_new_study_methods(self):
+        import torch
+        from study import generate_block
+
+        cfg = app.Study(
+            methods=["MPC-CLIP", "IAU-FOA-2"],
+            judges=["qwen25"],
+            defenses=["csr", "ttc", "jpeg", "resize", "median"],
+            budgets=[8],
+            steps=2,
+        )
+
+        def encoder(x):
+            return torch.nn.functional.normalize(x.mean((2, 3)), dim=1), None
+
+        x, y = [Image.new("RGB", (224, 224), color) for color in ["red", "blue"]]
+
+        def sample():
+            return next(
+                generate_block(
+                    encoder, [x, y], [dict(src=0, tgt=1, id=1)], cfg.model_dump(), "MPC-CLIP", 8
+                )
+            )
+
+        z = sample()
+        self.assertEqual(z.tobytes(), sample().tobytes())
+        self.assertTrue(0 < run.metrics(x, z)["linf"] <= 8)
+
     def test_registry(self):
         from settings import EXTRA, TRANSFER
 

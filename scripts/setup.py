@@ -70,6 +70,27 @@ def ensure_models(fetch):
             print("OK", key, flush=True)
 
 
+def ensure_iau(fetch):
+    root = UPSTREAM / "IAU-FOA"
+    for line in (PROJECT / "docs/iau.sha256").read_text().splitlines():
+        checksum, name = line.split()
+        path = root / name
+        if not path.exists() and fetch:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            part = path.with_suffix(".part")
+            url = (
+                "https://raw.githubusercontent.com/jiaxiaojunQAQ/IAU-FOA/main/"
+                + name.removeprefix("./")
+            )
+            subprocess.run(["curl", "-fsSL", "--retry", "3", url, "-o", part], check=True)
+            if not verify(part, checksum):
+                raise ValueError(part)
+            part.rename(path)
+        if not verify(path, checksum):
+            raise ValueError(path)
+    print("OK IAU-FOA")
+
+
 def ensure_repos(fetch):
     for key, (slug, rev) in REPOS.items():
         d = UPSTREAM / key
@@ -105,5 +126,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--fetch", action="store_true", help="download missing weights and repos")
     args = p.parse_args()
+    ensure_iau(args.fetch)
     ensure_repos(args.fetch)
     ensure_models(args.fetch)

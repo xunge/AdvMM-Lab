@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PIL import Image
 from run import metrics, sha, verdict
-from settings import corpus_dir
+from settings import REPOS, corpus_dir
 
 
 def require(ok, where):
@@ -64,6 +64,28 @@ def audit(folder):
                 checks[name] = dict(**metrics(x, z), sha256=sha(path), lpips=r["lpips"])
         require(checks[name].items() <= r.items() and r["linf"] <= r["eps"], name)
     require(not expected, "missing rows")
+    learned = set(cfg["defenses"]) & {"csr", "ttc"}
+    if learned:
+        meta = json.loads((folder / "defenses.json").read_text())
+        require(
+            meta["revision"] == REPOS["CSR"][1] and meta["backbone"] == "B32", "defense version"
+        )
+        originals = {str(r[k]): root / f"{r[k]}.png" for r in pairs for k in ("src", "tgt")}
+        originals.update({Path(name).stem: folder / name for name in checks})
+        expected_files = {
+            f"{d}-{k}.png": path for d in learned for k, path in originals.items()
+        }
+        require(expected_files.keys() == meta["files"].keys(), "defense coverage")
+        for name, path in expected_files.items():
+            info = meta["files"][name]
+            require(info["sha256"] == sha(folder / name), name)
+            with Image.open(path) as x, Image.open(folder / name) as y:
+                require(
+                    x.size == y.size and (x.tobytes() != y.tobytes()) == info["changed"], name
+                )
+                if name.startswith("csr-"):
+                    require(info["flag"] or not info["changed"], name)
+        print(len(expected_files), "defense images verified")
     print(len(rows), "records", len(checks), "unique files")
     for j, m, b in product(cfg["judges"], cfg["methods"], cfg["budgets"]):
         s = [r for r in rows if (r["judge"], r["method"], r["eps"]) == (j, m, b)]

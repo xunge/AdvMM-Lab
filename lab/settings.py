@@ -18,6 +18,7 @@ REPOS = {
         "jiamingzhang94/AnyAttack",
         "510d0e775b542af42b02b6fc2dff2da1eac9831f",
     ),
+    "CSR": ("Summu77/CSR", "a5009cc02f1c7ec8a554a12e77cd1f171a0d60ce"),
     "kmeans_pytorch": (
         "subhadarship/kmeans_pytorch",
         "f7f36bd1cb4e3a761d73d584866d0a9c6b4d2805",
@@ -54,3 +55,7 @@ def corpus_dir(key):
     if key not in CORPORA:
         raise ValueError(key)
     return PROJECT / "data" / ("cifar100pairs" if key == "cifar10" else key + "-pairs")
+
+
+STUDY_METHODS = BASELINES + OFFICIAL + ["MPC-CLIP", "IAU-FOA-2"]
+DEFENSES = ["jpeg", "resize", "median", "csr", "ttc"]

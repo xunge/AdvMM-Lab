@@ -30,6 +30,7 @@ from settings import (
     B32,
     BASELINES,
     CORPORA,
+    DEFENSES,
     EXTRA,
     JUDGES,
     LAION,
@@ -43,6 +44,7 @@ from settings import (
     QWEN3,
     REPOS,
     ROOT,
+    STUDY_METHODS,
     UPSTREAM,
     corpus_dir,
 )
@@ -65,7 +67,9 @@ def credential():
     return b"Basic " + base64.b64encode(("jiang:" + password).encode())
 
 
-FILES = re.compile(r"(?:[A-Za-z0-9_-]+\.png|result\.json|results\.csv|report\.html)")
+FILES = re.compile(
+    r"(?:[A-Za-z0-9_-]+\.png|(?:result|defenses)\.json|results\.csv|report\.html)"
+)
 
 
 def check_id(v):
@@ -567,10 +571,10 @@ CORPUS = PROJECT / "data/cifar100pairs"
 class Study(BaseModel):
     dataset: str = "cifar10"
     count: Literal[1, 10, 25, 50, 100] = 10
-    methods: list[str] = Field(min_length=1, max_length=len(BASELINES + OFFICIAL))
+    methods: list[str] = Field(min_length=1, max_length=len(STUDY_METHODS))
     judges: list[str] = Field(min_length=1, max_length=5)
     budgets: list[int] = Field(min_length=1, max_length=6)
-    defenses: list[str] = Field(default_factory=list, max_length=3)
+    defenses: list[str] = Field(default_factory=list, max_length=len(DEFENSES))
     backbone: Literal["B16", "B32"] = "B32"
     steps: int = Field(10, ge=1, le=300)
     alpha: float = Field(1, ge=0.1, le=16)
@@ -582,10 +586,10 @@ class Study(BaseModel):
         if self.dataset not in CORPORA:
             raise ValueError("未知测试集")
         for items, options in [
-            (self.methods, BASELINES + OFFICIAL),
+            (self.methods, STUDY_METHODS),
             (self.judges, JUDGES),
             (self.budgets, range(1, 33)),
-            (self.defenses, ["jpeg", "resize", "median"]),
+            (self.defenses, DEFENSES),
         ]:
             if len(set(items)) != len(items) or not set(items) <= set(options):
                 raise ValueError("不支持或重复的参数")

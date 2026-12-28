@@ -55,10 +55,20 @@ def predict(judge, images, prompt=PROMPT):
 
 def generate_block(enc, inputs, group, cfg, method, eps):
     """Independent image gradients, per-sample normalization and deterministic noise."""
-    if method in OFFICIAL:
+    if method == "MPC-CLIP":
+        from papers import contrast
+
+        for pair in group:
+            torch.manual_seed(cfg["seed"] + pair["id"])
+            yield contrast(enc, inputs[pair["src"]], inputs[pair["tgt"]], cfg, eps)
+        return
+    if method in OFFICIAL or method == "IAU-FOA-2":
         import tempfile
 
-        from official import generate
+        if method == "IAU-FOA-2":
+            from papers import generate_iau as generate
+        else:
+            from official import generate
 
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
@@ -161,7 +171,7 @@ def run(folder, cfg):
     save("生成与质量测量", 0, total)
     enc = (
         Vision(BACKBONES[cfg["backbone"]])
-        if set(cfg["methods"]) - set(OFFICIAL) - {"Gaussian"}
+        if set(cfg["methods"]) - set(OFFICIAL) - {"Gaussian", "IAU-FOA-2"}
         else None
     )
     for start_i in range(0, len(pairs), 20):
@@ -191,6 +201,9 @@ def run(folder, cfg):
                     )
                 save("生成与质量测量", len(samples), total)
     del enc
+    from papers import prepare_defenses
+
+    cache = prepare_defenses(folder, inputs, samples, cfg, save)
     gc.collect()
     torch.cuda.empty_cache()
     total = (len(inputs) + len(samples)) * len(cfg["judges"]) * (1 + len(cfg["defenses"]))
@@ -206,7 +219,9 @@ def run(folder, cfg):
             for i in range(0, len(items), size):
                 keys = items[i : i + size]
                 ims = [
-                    defend(
+                    Image.open(cache[defense, k]).convert("RGB")
+                    if (defense, k) in cache
+                    else defend(
                         inputs[k]
                         if isinstance(k, int)
                         else Image.open(folder / k).convert("RGB"),

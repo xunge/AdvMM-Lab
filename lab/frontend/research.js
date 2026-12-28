@@ -1,6 +1,8 @@
 "use strict";
 const defenses = {
   raw: "无处理",
+  csr: "CSR · 频谱校正",
+  ttc: "TTC · 测试时反击",
   jpeg: "JPEG · 75",
   median: "中值滤波 · 3×3",
   resize: "缩放 · 112 px",
@@ -155,6 +157,8 @@ function setupStudy() {
   boxes(
     "generators",
     [
+      "IAU-FOA-2",
+      "MPC-CLIP",
       ...baselineNames,
       ...transfer,
       ...env.methods.filter((m) => m.revision).map((m) => m.name),
@@ -211,7 +215,9 @@ function currentStudy() {
   return studies.find((r) => r.id === studyId);
 }
 $("loadConfig").onclick = () => {
-  const c = currentStudy()?.config;
+  applyStudy(currentStudy()?.config);
+};
+function applyStudy(c) {
   if (!c) return;
   for (const [id, key] of Object.entries({
     dataset: "dataset",
@@ -233,7 +239,7 @@ $("loadConfig").onclick = () => {
   }
   estimate();
   notice("已复制配置，提交后生成新记录。");
-};
+}
 function studyLabel(r) {
   return (
     datasetName(r.config) +
@@ -308,6 +314,7 @@ $("studyPick").onchange = () => {
   rowPage = 0;
   updateStudy();
 };
+let pendingPlan = null;
 let pendingStudy = false;
 async function updateStudy() {
   if (!["analysis", "bench", "corpus"].includes(page)) return;
@@ -338,6 +345,10 @@ async function updateStudy() {
     if (!env) env = await api("models");
     if (!$("evaluators").children.length) setupStudy();
     studies = await api("studies");
+    if (pendingPlan) {
+      applyStudy(pendingPlan);
+      pendingPlan = null;
+    }
     if (!currentStudy())
       studyId =
         studies.find((s) => s.state === "done" && s.config.count === 100)?.id ||

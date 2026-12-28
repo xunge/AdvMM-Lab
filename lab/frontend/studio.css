@@ -720,3 +720,70 @@ tr:hover td {
 #studyForm input[type="number"] {
   min-width: 0;
 }
+#bibliography article {
+  display: grid;
+  grid-template-columns: 160px 1fr 126px;
+  gap: 20px;
+  border-top: 1px solid var(--line);
+  padding: 17px 0;
+  align-items: center;
+}
+#bibliography article:last-child {
+  padding-bottom: 0;
+}
+#bibliography h3 {
+  font-size: 18px;
+  margin: 3px 0 0;
+}
+#bibliography p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+#papers a {
+  color: var(--green);
+}
+#papers .bar {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+#papers select {
+  width: auto;
+  max-width: 100%;
+}
+#papers section {
+  min-width: 0;
+}
+.paperTable {
+  overflow: auto;
+}
+#paperPics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+#paperPics figure {
+  margin: 12px 0 0;
+}
+#paperPics img {
+  width: 100%;
+  aspect-ratio: 1;
+  display: block;
+  border-radius: 5px;
+}
+#paperPics figcaption {
+  margin-top: 7px;
+}
+@media (max-width: 840px) {
+  #bibliography article {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+  #paperPics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+#paperPlan {
+  width: auto;
+  margin: 0;
+}

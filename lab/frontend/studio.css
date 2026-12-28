@@ -923,3 +923,9 @@ tr:hover td {
   .demoPair { grid-template-columns: 1fr; }
   .demoBar select { width: 100%; }
 }
+#demoForm { padding:16px; background:var(--bg); border-radius:8px; margin-bottom:16px; }
+#demoParams { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr)); gap:12px; border:0; margin:0 0 14px; padding:0; min-width:0; }
+#demoParams label { display:grid; gap:5px; font-size:13px; color:var(--muted); min-width:0; }
+#demoParams input,#demoParams select { width:100%; min-width:0; background:white; }
+#demoStatus { color:var(--green); margin-left:auto; }
+#demoHistory {max-width:100%}

@@ -2,7 +2,7 @@
 
 本地评估支持 Qwen2.5-VL-3B、Qwen3-VL-32B、Qwen3-VL-2B、InternVL3-1B 和 SmolVLM-500M。参见[新增算法调研、模型清单及验证](docs/transfer.md)。工作台支持图像配对、多种生成方法、单卡队列、结果复核、统计与报告导出。示例任务为动物类别问答。生成方法包括作者代码、本地改编、梯度基线和随机对照，评估阶段只调用本地模型。
 
-[双向生成示例与近期研究](docs/generation-examples.md) · [查看 12 组实测回放](http://jiang6000_8.xungejiang.com:8765/#examples)
+[双向生成示例与近期研究](docs/generation-examples.md) · [查看 12 组示例并调参重新生成](http://jiang6000_8.xungejiang.com:8765/#examples)
 
 ## 方法说明与统一接口
 

@@ -1,6 +1,12 @@
 # 双向生成示例
 
-[平台回放](http://jiang6000_8.xungejiang.com:8765/#examples)使用保存的本地模型输出，不占用浏览时的 GPU。两个方向各有六组，可下载 JSON 对照记录。
+[平台回放](http://jiang6000_8.xungejiang.com:8765/#examples)默认显示原始记录，点击「重新生成」会提交独立 GPU 任务。可在「查看记录」切换原始示例和新结果，列表取最近 100 次双向生成任务中属于当前案例的记录。生成过程中可查看阶段或取消。两个方向各有六组，可下载 JSON 对照记录。
+
+## 实时生成参数
+
+- 图生文沿用示例的 Imagenette 原图与目标图。可选 FOA-Attack、M-Attack、IAU-FOA-2、MPC-CLIP、MI-FGSM、AnyAttack。扰动上限为 1–32/255。迭代方法可调 1–300 步、步长 0.1–16/255，含随机操作的方法还可调种子。MPC-CLIP 与 MI-FGSM 可选 CLIP B/16 或 B/32，后者还支持动量衰减。AnyAttack 仅调扰动上限。
+- 文生图支持两个字母的位置距离 1–3，选择 CLIP 文本相似度最低或最高的候选。两组共享 5–50 步扩散、CFG 1–15 和随机种子。
+- 通过 POST /api/demos 提交，GET /api/demos/{id} 读取状态和结果。新文件保存在 data/demos/{id}，不修改原始示例。下面的分析针对原始记录。
 
 ## 图像生成文字
 

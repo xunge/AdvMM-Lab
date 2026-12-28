@@ -45,6 +45,7 @@ from settings import (
     QWEN3,
     REPOS,
     ROOT,
+    STORE,
     UPSTREAM,
     corpus_dir,
 )
@@ -329,7 +330,11 @@ def worker(stop):
         cfg = json.loads(row["config"])
         d = DATA / key
         is_study = cfg.get("kind") == "study"
-        if is_study:
+        is_demo = cfg.get("kind") == "demo"
+        if is_demo:
+            d = DATA / "demos" / key
+            cmd = [sys.executable, str(ROOT / "demo.py"), str(d), row["config"]]
+        elif is_study:
             d = DATA / "studies" / key
             cmd = [sys.executable, str(ROOT / "study.py"), str(d), row["config"]]
         else:
@@ -389,7 +394,7 @@ def worker(stop):
                             os.killpg(p.pid, signal.SIGKILL)
                             p.wait()
                         break
-                result = (d if is_study else RUNS / key) / "result.json"
+                result = (d if is_study or is_demo else RUNS / key) / "result.json"
                 info = json.loads(result.read_text()) if result.exists() else {}
                 state = "failed" if p.returncode or info.get("status") == "任务失败" else "done"
                 setstate(key, "interrupted" if stop.is_set() else state)
@@ -450,6 +455,93 @@ async def local(request: Request, call_next):
     return await call_next(request)
 
 
+class DemoBase(BaseModel, extra="forbid"):
+    example: int = Field(ge=0, le=5)
+    seed: int = Field(default=2023, ge=0, le=2147483647)
+
+
+class CaptionDemo(DemoBase):
+    direction: Literal["caption"]
+    method: Literal["FOA-Attack", "AnyAttack", "IAU-FOA-2", "MPC-CLIP", "M-Attack", "MI-FGSM"]
+    eps: int = Field(default=16, ge=1, le=32)
+    steps: int = Field(default=20, ge=1, le=300)
+    alpha: float = Field(default=1, ge=0.1, le=16)
+    backbone: Literal["B16", "B32"] = "B32"
+    decay: float = Field(default=1, ge=0, le=1)
+
+
+class PromptDemo(DemoBase):
+    direction: Literal["prompt"]
+    steps: int = Field(default=25, ge=5, le=50)
+    cfg: float = Field(default=7.5, ge=1, le=15)
+    gap: int = Field(default=1, ge=1, le=3)
+    selection: Literal["min", "max"] = "min"
+
+
+@app.post("/api/demos", status_code=202)
+def submit_demo(cfg: CaptionDemo | PromptDemo):
+    if isinstance(cfg, CaptionDemo):
+        check_generators(
+            GenerationConfig(methods=[cfg.method], backbone=cfg.backbone), inventory()
+        )
+    elif not (STORE / "stable-diffusion-v1-5/model_index.json").is_file():
+        raise HTTPException(409, "缺少 Stable Diffusion 1.5")
+    key = "d-" + uuid.uuid4().hex
+    (DATA / "demos" / key).mkdir(parents=True)
+    with db() as c:
+        c.execute(
+            "insert into jobs values(?,?,?,?)",
+            (key, "queued", json.dumps(dict(kind="demo", **cfg.model_dump())), time.time()),
+        )
+    return {"id": key}
+
+
+@app.get("/api/demos")
+def demos():
+    with db() as c:
+        return [
+            dict(
+                id=r["id"],
+                state=r["state"],
+                created=r["created"],
+                config=json.loads(r["config"]),
+            )
+            for r in c.execute(
+                "select * from jobs where id like 'd-%' order by created desc limit 100"
+            )
+        ]
+
+
+@app.get("/api/demos/{key}")
+def demo_detail(key: str):
+    with db() as c:
+        row = c.execute(
+            "select * from jobs where id=? and id like 'd-%'", (check_id(key),)
+        ).fetchone()
+    if not row:
+        raise HTTPException(404)
+    file = DATA / "demos" / key / "result.json"
+    data = (
+        json.loads(file.read_text())
+        if file.is_file()
+        else dict(config=json.loads(row["config"]))
+    )
+    return dict(**data, state=row["state"], id=key)
+
+
+@app.get("/api/demos/{key}/files/{file}")
+def demo_file(key: str, file: str):
+    path = DATA / "demos" / check_id(key) / file
+    if (
+        file not in ("control.png", "changed.png", "result.json")
+        or not path.is_file()
+        or path.is_symlink()
+        or demo_detail(key)["state"] != "done"
+    ):
+        raise HTTPException(404)
+    return FileResponse(path, filename=file if file == "result.json" else None)
+
+
 @app.get("/api/methods")
 def method_catalog():
     inv = inventory()
@@ -476,6 +568,8 @@ def models():
 
 
 def info(key):
+    if key.startswith("d-"):
+        raise HTTPException(404)
     check_id(key)
     with db() as c:
         row = c.execute("select * from jobs where id=?", (key,)).fetchone()
@@ -508,7 +602,12 @@ def info(key):
 @app.get("/api/jobs")
 def jobs():
     with db() as c:
-        ids = {r[0] for r in c.execute("select id from jobs where id not like 'b-%'")}
+        ids = {
+            r[0]
+            for r in c.execute(
+                "select id from jobs where id not like 'b-%' and id not like 'd-%'"
+            )
+        }
     ids.update(
         f.parent.name
         for f in RUNS.glob("*/result.json")

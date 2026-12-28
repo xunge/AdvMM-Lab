@@ -172,6 +172,18 @@
             <button id="toImage" type="button">文字 → 图像</button></div>
             <select id="demoSelect" aria-label="切换案例"></select>
           </div>
+          <form id="demoForm">
+            <fieldset id="demoParams"></fieldset>
+            <div class="bar">
+              <small id="demoHint"></small>
+              <button class="primary" id="demoSubmit">重新生成</button>
+            </div>
+          </form>
+          <div class="bar demoBar">
+            <label>查看记录　<select id="demoHistory"></select></label>
+            <span id="demoStatus" role="status"></span>
+            <button type="button" id="demoCancel" hidden>取消任务</button>
+          </div>
           <div id="demoView" aria-live="polite"></div>
         </section>
         <section>

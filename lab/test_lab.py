@@ -247,6 +247,45 @@ class API(unittest.TestCase):
         self.assertEqual(r.status_code, 202)
         return r.json()["id"]
 
+    def test_demo_queue(self):
+        payload = dict(
+            direction="caption", example=0, method="FOA-Attack", steps=3, eps=8, seed=42
+        )
+        for invalid in [
+            dict(example=6),
+            dict(eps=33),
+            dict(method="other"),
+            dict(cfg=9),
+            dict(steps=0),
+        ]:
+            self.assertEqual(self.c.post("/api/demos", json=payload | invalid).status_code, 422)
+        key = self.c.post("/api/demos", json=payload).json()["id"]
+        url = "/api/demos/" + key
+        self.assertEqual(self.c.get(url).json()["config"]["eps"], 8)
+        self.assertEqual(self.c.get("/api/jobs").json(), [])
+        self.assertEqual(self.c.get("/api/studies").json(), [])
+        self.assertEqual(self.c.get("/api/demos").json()[0]["state"], "queued")
+        self.assertEqual(self.c.post("/api/jobs/" + key + "/cancel").status_code, 200)
+        self.assertEqual(self.c.get(url).json()["state"], "cancelled")
+
+    def test_demo_files(self):
+        payload = dict(direction="prompt", example=5, steps=10, gap=2, cfg=6)
+        for invalid in [dict(gap=4), dict(cfg=20), dict(selection="unknown"), dict(steps=51)]:
+            self.assertEqual(self.c.post("/api/demos", json=payload | invalid).status_code, 422)
+        with patch.object(app, "STORE", app.DATA):
+            (app.DATA / "stable-diffusion-v1-5").mkdir()
+            (app.DATA / "stable-diffusion-v1-5/model_index.json").touch()
+            key = self.c.post("/api/demos", json=payload).json()["id"]
+        self.assertEqual(app.claim()["id"], key)
+        d = app.DATA / "demos" / key
+        (d / "worker.log").touch()
+        (d / "control.png").touch()
+        url = "/api/demos/" + key + "/files/"
+        self.assertEqual(self.c.get(url + "control.png").status_code, 404)
+        app.setstate(key, "done")
+        self.assertEqual(self.c.get(url + "control.png").status_code, 200)
+        self.assertEqual(self.c.get(url + "worker.log").status_code, 404)
+
     def test_shared_catalog(self):
         from collections import Counter
 

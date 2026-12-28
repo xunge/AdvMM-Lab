@@ -19,6 +19,7 @@ from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Literal
 
+from catalog import CATALOG, reference
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -28,7 +29,6 @@ from settings import (
     ANY,
     B16,
     B32,
-    BASELINES,
     CORPORA,
     DEFENSES,
     EXTRA,
@@ -44,7 +44,6 @@ from settings import (
     QWEN3,
     REPOS,
     ROOT,
-    STUDY_METHODS,
     UPSTREAM,
     corpus_dir,
 )
@@ -126,6 +125,7 @@ def inventory():
         "FOA-Attack": [1, 2, 3],
         "AnyAttack": [4, 5],
         "AnyAttack-mini": [2, 6],
+        "IAU-FOA-2": [1, 2],
     }
     methods = []
     for m in METHODS:
@@ -135,7 +135,15 @@ def inventory():
             for repo in [m, "kmeans_pytorch"] if m == "FOA-Attack" else [m]:
                 if not (UPSTREAM / repo / ".git").exists():
                     missing.append(repo)
-        methods.append(dict(name=m, missing=missing, revision=REPOS.get(m, ("", None))[1]))
+        if m == "IAU-FOA-2":
+            if not (UPSTREAM / "kmeans_pytorch" / ".git").exists() or any(
+                not (UPSTREAM / "IAU-FOA" / line.split()[1]).is_file()
+                for line in (PROJECT / "docs/iau.sha256").read_text().splitlines()
+            ):
+                missing.append("IAU-FOA / kmeans_pytorch")
+        methods.append(
+            dict(**CATALOG[m], missing=missing, revision=REPOS.get(m, ("", None))[1])
+        )
     judges = [
         dict(
             id=k,
@@ -150,7 +158,12 @@ def inventory():
         )
         for k, v in JUDGES.items()
     ]
-    return dict(models=models, methods=methods, judges=judges)
+    return dict(
+        models=models,
+        methods=methods,
+        judges=judges,
+        defense_papers=[reference(x) for x in ("CSR", "TTC")],
+    )
 
 
 @contextmanager
@@ -177,18 +190,29 @@ def init():
         c.execute("UPDATE jobs SET state='interrupted' WHERE state IN ('running','stopping')")
 
 
-class Config(BaseModel):
-    source: str = Field(pattern=r"^[一-龥A-Za-z]{1,12}$")
-    target: str = Field(pattern=r"^[一-龥A-Za-z]{1,12}$")
-    eps: int = Field(16, ge=1, le=32)
-    steps: int = Field(300, ge=1, le=300)
+class GenerationConfig(BaseModel):
     methods: list[str] = Field(min_length=1, max_length=len(METHODS))
-    judge_id: str = "qwen25"
     backbone: Literal["B16", "B32"] = "B32"
     alpha: float = Field(1, ge=0.1, le=16)
     decay: float = Field(1, ge=0, le=1)
     clusters: int = Field(6, ge=2, le=32)
     seed: int = Field(2023, ge=0, le=2147483647)
+
+    @model_validator(mode="after")
+    def validate_methods(self):
+        if len(set(self.methods)) != len(self.methods) or not set(self.methods) <= set(METHODS):
+            raise ValueError("不支持或重复的生成方法")
+        if "AnyAttack-mini" in self.methods and self.backbone != "B32":
+            raise ValueError("mini 权重仅适配 B/32")
+        return self
+
+
+class Config(GenerationConfig):
+    source: str = Field(pattern=r"^[一-龥A-Za-z]{1,12}$")
+    target: str = Field(pattern=r"^[一-龥A-Za-z]{1,12}$")
+    eps: int = Field(16, ge=1, le=32)
+    steps: int = Field(300, ge=1, le=300)
+    judge_id: str = "qwen25"
     tokens: int = Field(12, ge=2, le=64)
     question: Literal["animal", "object", "english"] = "animal"
     src: str = ""
@@ -200,8 +224,6 @@ class Config(BaseModel):
             self.judge_id not in JUDGES
             or (self.question == "english" and not (self.source + self.target).isascii())
             or self.source.casefold() == self.target.casefold()
-            or len(set(self.methods)) != len(self.methods)
-            or not set(self.methods) <= set(METHODS)
         ):
             raise ValueError("检查方法与类别")
         return self
@@ -226,22 +248,22 @@ def normalize(value, name):
         raise HTTPException(400, "请使用 1600 万像素以内的 JPG 或 PNG") from e
 
 
+def check_generators(cfg, inv):
+    if any(CATALOG[m]["clip"] for m in cfg.methods) and inv.get("models"):
+        if not inv["models"][1 if cfg.backbone == "B16" else 2]["ready"]:
+            raise HTTPException(409, "所选 CLIP 权重缺失")
+    for m in inv.get("methods", []):
+        if m["name"] in cfg.methods and m["missing"]:
+            raise HTTPException(409, "缺少文件 " + ", ".join(m["missing"]))
+
+
 def enqueue(cfg, images):
     inv = inventory()
     if "judges" in inv and not any(
         j["id"] == cfg.judge_id and j["ready"] for j in inv["judges"]
     ):
         raise HTTPException(409, "评估模型或独立依赖未就绪")
-    if set(cfg.methods) & (
-        set(BASELINES + ["M-single", "FOA-single", "AnyAttack-mini"]) - {"Gaussian"}
-    ):
-        if not inv["models"][1 if cfg.backbone == "B16" else 2]["ready"]:
-            raise HTTPException(409, "所选 CLIP 权重缺失")
-        if cfg.backbone == "B16" and "AnyAttack-mini" in cfg.methods:
-            raise HTTPException(409, "mini 权重仅适配 B/32")
-    for m in inv["methods"]:
-        if m["name"] in cfg.methods and m["missing"]:
-            raise HTTPException(409, "缺少文件 " + ", ".join(m["missing"]))
+    check_generators(cfg, inv)
     if images[0].tobytes() == images[1].tobytes():
         raise HTTPException(400, "原图与目标图相同")
     key = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:10]
@@ -415,6 +437,12 @@ async def local(request: Request, call_next):
     return await call_next(request)
 
 
+@app.get("/api/methods")
+def method_catalog():
+    inv = inventory()
+    return dict(methods=inv["methods"], defense_papers=inv["defense_papers"])
+
+
 @app.get("/api/models")
 def models():
     result = inventory()
@@ -568,25 +596,20 @@ def artifact(key: str, file: str):
 CORPUS = PROJECT / "data/cifar100pairs"
 
 
-class Study(BaseModel):
+class Study(GenerationConfig):
+    seed_origin: Literal[0, 1] = 1
     dataset: str = "cifar10"
     count: Literal[1, 10, 25, 50, 100] = 10
-    methods: list[str] = Field(min_length=1, max_length=len(STUDY_METHODS))
     judges: list[str] = Field(min_length=1, max_length=5)
     budgets: list[int] = Field(min_length=1, max_length=6)
     defenses: list[str] = Field(default_factory=list, max_length=len(DEFENSES))
-    backbone: Literal["B16", "B32"] = "B32"
     steps: int = Field(10, ge=1, le=300)
-    alpha: float = Field(1, ge=0.1, le=16)
-    decay: float = Field(1, ge=0, le=1)
-    seed: int = Field(2023, ge=0, le=2147483647)
 
     @model_validator(mode="after")
     def validate_grid(self):
         if self.dataset not in CORPORA:
             raise ValueError("未知测试集")
         for items, options in [
-            (self.methods, STUDY_METHODS),
             (self.judges, JUDGES),
             (self.budgets, range(1, 33)),
             (self.defenses, DEFENSES),
@@ -634,8 +657,7 @@ def sample(index: int, dataset: str = "cifar10"):
 def start_study(cfg: Study):
     corpus(cfg.dataset)
     inv = inventory()
-    if any(m["name"] in cfg.methods and m["missing"] for m in inv.get("methods", [])):
-        raise HTTPException(409, "所选方法缺少必要权重或源码")
+    check_generators(cfg, inv)
     if not set(cfg.judges) <= {j["id"] for j in inv["judges"] if j["ready"]}:
         raise HTTPException(409, "模型未就绪")
     key = "b-" + time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]

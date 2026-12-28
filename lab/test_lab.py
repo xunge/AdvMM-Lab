@@ -40,7 +40,7 @@ class Metrics(unittest.TestCase):
     def test_no_fallback(self):
         with (
             tempfile.TemporaryDirectory() as d,
-            patch("run.generate", side_effect=FileNotFoundError("missing")),
+            patch("generation.generate", side_effect=FileNotFoundError("missing")),
             patch("run.Judge") as judge,
         ):
             result = run.experiment(
@@ -59,7 +59,7 @@ class Metrics(unittest.TestCase):
 
         with (
             tempfile.TemporaryDirectory() as d,
-            patch("run.generate", side_effect=excessive),
+            patch("generation.generate", side_effect=excessive),
             patch("run.Judge") as judge,
         ):
             path = Path(d) / "test"
@@ -189,7 +189,7 @@ class Robustness(unittest.TestCase):
             patch("study.Vision"),
             patch("study.Judge"),
             patch("study.distance", return_value=0.12),
-            patch("study.baseline") as generate,
+            patch("generation.baseline") as generate,
             patch("study.predict") as predict,
         ):
             root = Path(d)
@@ -246,6 +246,33 @@ class API(unittest.TestCase):
         r = self.c.post("/api/jobs", json=self.payload)
         self.assertEqual(r.status_code, 202)
         return r.json()["id"]
+
+    def test_shared_catalog(self):
+        from catalog import CATALOG, PAPERS
+
+        self.assertEqual(len(CATALOG), 17)
+        self.assertEqual(
+            {m["paper"] for m in CATALOG.values() if m["paper"]} | {"CSR", "TTC"}, set(PAPERS)
+        )
+        for name, spec in CATALOG.items():
+            with self.subTest(name=name):
+                self.assertTrue(spec["description"] and spec["scope"] and spec["datasets"])
+                for cfg, params in [
+                    (app.Config, dict(source="cat", target="dog")),
+                    (app.Study, dict(judges=["intern"], budgets=[8])),
+                ]:
+                    self.assertEqual(cfg(methods=[name], **params).methods, [name])
+                    with self.assertRaises(ValueError):
+                        cfg(methods=[name, name], **params)
+                    with self.assertRaises(ValueError):
+                        cfg(methods=["AnyAttack-mini"], backbone="B16", **params)
+
+    def test_seed_modes(self):
+        from generation import sample_seed
+
+        self.assertEqual(sample_seed(dict(seed=23), dict(id=1)), 23)
+        self.assertEqual(sample_seed(dict(seed=23, seed_origin=0), dict(id=1)), 24)
+        self.assertEqual(sample_seed(dict(seed=23), dict(id=2)), 24)
 
     def test_study_validation(self):
         settings = dict(methods=["PGD"], judges=["intern"], budgets=[4, 8])

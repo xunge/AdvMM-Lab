@@ -154,17 +154,7 @@ function setupStudy() {
     env.judges.map((j) => [j.id, j.name, !j.ready]),
     ["intern"],
   );
-  boxes(
-    "generators",
-    [
-      "IAU-FOA-2",
-      "MPC-CLIP",
-      ...baselineNames,
-      ...transfer,
-      ...env.methods.filter((m) => m.revision).map((m) => m.name),
-    ].map((m) => [m, m, env.methods.find((x) => x.name === m)?.missing.length]),
-    ["FGSM"],
-  );
+  renderChooser("generators", ["FGSM"]);
   boxes("defenses", Object.entries(defenses).slice(1), ["jpeg"]);
   boxes(
     "budgets",
@@ -185,6 +175,9 @@ function studyCfg() {
     steps: +$("iterations").value,
     seed: +$("randomSeed").value,
     alpha: +$("stepSize").value,
+    decay: +$("studyDecay").value,
+    clusters: +$("studyClusters").value,
+    seed_origin: +$("seedOrigin").value,
   };
 }
 function estimate() {
@@ -195,7 +188,10 @@ function estimate() {
     " 张生成图 · " +
     (2 * c.count + n) * c.judges.length * (1 + c.defenses.length) +
     " 次分类（含基线）";
-  $("submitStudy").disabled = !n || !c.judges.length;
+  const incompatible =
+    c.backbone === "B16" && c.methods.includes("AnyAttack-mini");
+  if (incompatible) $("estimate").textContent += " · mini 仅支持 B/32";
+  $("submitStudy").disabled = incompatible || !n || !c.judges.length;
 }
 $("studyForm").oninput = estimate;
 $("studyForm").onsubmit = async (e) => {
@@ -226,8 +222,13 @@ function applyStudy(c) {
     encoder: "backbone",
     randomSeed: "seed",
     stepSize: "alpha",
+    studyDecay: "decay",
+    studyClusters: "clusters",
+    seedOrigin: "seed_origin",
   }))
-    $(id).value = c[key];
+    $(id).value =
+      c[key] ??
+      { clusters: 6, decay: 1, seed_origin: 0, dataset: "cifar10" }[key];
   for (const [id, key] of Object.entries({
     evaluators: "judges",
     generators: "methods",
@@ -237,6 +238,7 @@ function applyStudy(c) {
     for (const x of $(id).querySelectorAll("input"))
       x.checked = !x.disabled && c[key].map(String).includes(x.value);
   }
+  syncChooser("generators");
   estimate();
   notice("已复制配置，提交后生成新记录。");
 }

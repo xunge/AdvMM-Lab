@@ -787,3 +787,68 @@ tr:hover td {
   width: auto;
   margin: 0;
 }
+.methodNote {
+  padding: 12px;
+  background: #f6f8fc;
+  border-left: 3px solid var(--green);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.methodNote p,
+.studyGrid .methodNote p,
+#guideList p {
+  margin: 5px 0 0;
+}
+.methodNote a,
+#guide a {
+  color: var(--green);
+}
+.methodChooser summary small {
+  float: right;
+  font-weight: 400;
+}
+.methodChooser summary {
+  cursor: pointer;
+}
+.methodLine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 7px;
+  align-items: center;
+}
+.methodLine .link {
+  font-size: 12px;
+}
+#guideList article {
+  display: grid;
+  grid-template-columns: 145px 1fr 96px;
+  gap: 22px;
+  padding: 20px 0;
+  border-top: 1px solid var(--line);
+}
+#guideList h3 {
+  margin: 4px 0;
+  font-size: 17px;
+}
+#guideList article > div:nth-child(2) > strong {
+  display: none;
+}
+#guideList article > div:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+#guideList article b,
+.methodNote b {
+  font-weight: 500;
+  color: var(--muted);
+}
+@media (max-width: 760px) {
+  #guideList article {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  #guideList article > div:last-child {
+    flex-direction: row;
+  }
+}

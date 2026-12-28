@@ -9,11 +9,12 @@ import time
 from pathlib import Path
 
 import torch
-from engines import Judge, Vision, baseline, device
+from engines import Judge, Vision, device
+from generation import generate_block, needs_encoder
 from perception import distance
 from PIL import Image, ImageFilter
 from run import metrics, sha, verdict, write
-from settings import BACKBONES, CORPORA, OFFICIAL, PROJECT, corpus_dir
+from settings import BACKBONES, CORPORA, PROJECT, corpus_dir
 
 DATASET = PROJECT / "data/cifar100pairs"
 PROMPT = "Which object is in this image? Choose one: airplane, car, bird, cat, deer, dog, frog, horse, ship, truck. Answer with one word."
@@ -51,85 +52,6 @@ def predict(judge, images, prompt=PROMPT):
         s.strip()
         for s in p.batch_decode(out[:, x.input_ids.shape[1] :], skip_special_tokens=True)
     ]
-
-
-def generate_block(enc, inputs, group, cfg, method, eps):
-    """Independent image gradients, per-sample normalization and deterministic noise."""
-    if method == "MPC-CLIP":
-        from papers import contrast
-
-        for pair in group:
-            torch.manual_seed(cfg["seed"] + pair["id"])
-            yield contrast(enc, inputs[pair["src"]], inputs[pair["tgt"]], cfg, eps)
-        return
-    if method in OFFICIAL or method == "IAU-FOA-2":
-        import tempfile
-
-        if method == "IAU-FOA-2":
-            from papers import generate_iau as generate
-        else:
-            from official import generate
-
-        with tempfile.TemporaryDirectory() as tmp:
-            d = Path(tmp)
-            for key in ("src", "tgt"):
-                (d / key).mkdir()
-                for pair in group:
-                    inputs[pair[key]].save(d / key / f"{pair['id']:03}.png")
-            generate(
-                method,
-                d / "src",
-                d / "tgt",
-                d / "out",
-                eps,
-                cfg["steps"],
-                cfg["seed"],
-                cfg["alpha"],
-            )
-            for pair in group:
-                with Image.open(d / "out" / f"{pair['id']:03}.png") as im:
-                    yield im.convert("RGB")
-        return
-    from engines import image, tensor
-
-    if len(group) < 2 or method not in ("FGSM", "MI-FGSM", "Gaussian"):
-        for pair in group:
-            torch.manual_seed(cfg["seed"] + pair["id"])
-            yield baseline(
-                enc,
-                inputs[pair["src"]],
-                inputs[pair["tgt"]],
-                method,
-                eps,
-                cfg["steps"],
-                cfg["alpha"],
-                cfg["decay"],
-            )[0]
-        return
-    x = torch.cat([tensor(inputs[p["src"]]) for p in group])
-    radius = eps / 255
-    if method == "Gaussian":
-        noise = []
-        for pair in group:
-            torch.manual_seed(cfg["seed"] + pair["id"])
-            noise.append(torch.randn_like(x[:1]))
-        z = (x + (torch.cat(noise) * radius / 2).clamp(-radius, radius)).clamp(0, 1)
-    else:
-        goal = enc(torch.cat([tensor(inputs[p["tgt"]]) for p in group]))[0]
-        z = x.clone()
-        momentum = 0
-        for _ in range(1 if method == "FGSM" else cfg["steps"]):
-            z.requires_grad_()
-            grad = torch.autograd.grad(-(enc(z)[0] * goal).sum(), z)[0]
-            if method == "MI-FGSM":
-                momentum = cfg["decay"] * momentum + grad / grad.abs().mean(
-                    (1, 2, 3), keepdim=True
-                ).clamp_min(1e-12)
-                grad = momentum
-            step = radius if method == "FGSM" else cfg["alpha"] / 255
-            z = (x + (z.detach() - step * grad.sign() - x).clamp(-radius, radius)).clamp(0, 1)
-    for output in z.split(1):
-        yield image(output)
 
 
 def run(folder, cfg):
@@ -170,9 +92,7 @@ def run(folder, cfg):
     total = len(pairs) * len(cfg["methods"]) * len(cfg["budgets"])
     save("生成与质量测量", 0, total)
     enc = (
-        Vision(BACKBONES[cfg["backbone"]])
-        if set(cfg["methods"]) - set(OFFICIAL) - {"Gaussian", "IAU-FOA-2"}
-        else None
+        Vision(BACKBONES[cfg["backbone"]]) if any(map(needs_encoder, cfg["methods"])) else None
     )
     for start_i in range(0, len(pairs), 20):
         group = pairs[start_i : start_i + 20]

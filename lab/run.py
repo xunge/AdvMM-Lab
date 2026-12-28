@@ -11,12 +11,12 @@ from pathlib import Path
 import numpy as np
 import torch
 import transformers
-from engines import Judge, Vision, baseline, device, iterate, mini, train_tiny
-from official import generate
+from engines import Judge, Vision, device, train_tiny
+from generation import generate_block, needs_encoder
 from perception import distance
 from PIL import Image, ImageOps
 from scipy.ndimage import gaussian_filter
-from settings import BACKBONES, BASELINES, EXTRA, JUDGES, METHODS, MINI, OFFICIAL, ROOT
+from settings import BACKBONES, EXTRA, JUDGES, METHODS, MINI, OFFICIAL, ROOT
 
 
 def prepare(path):
@@ -153,37 +153,33 @@ def experiment(
             save("生成 " + method)
             dest = folder / (method + ".png")
             try:
-                if method in OFFICIAL:
+                if not needs_encoder(method):
                     enc = None
                     gc.collect()
                     torch.cuda.empty_cache()
-                elif enc is None and method != "Gaussian":
+                elif enc is None:
                     enc = Vision(BACKBONES[backbone])
                 torch.manual_seed(seed)
                 if device == "cuda":
                     torch.cuda.synchronize()
                     torch.cuda.reset_peak_memory_stats()
                 start = time.monotonic()
-                if method in OFFICIAL:
-                    info = generate(method, a, b, dest, eps, steps, seed, alpha)
-                    trace = info.pop("trace", [])
-                    row.update(official=info)
-                else:
-                    if method == "AnyAttack-mini":
-                        row["checkpoint"] = sha(MINI)
-                        out, trace = mini(enc, x, y, eps, MINI)
-                    elif method in ["M-single", "FOA-single"]:
-                        out, trace = iterate(
-                            enc, x, y, eps, steps, method == "FOA-single", alpha, clusters
-                        )
-                    elif method in BASELINES:
-                        out, trace = baseline(enc, x, y, method, eps, steps, alpha, decay)
-                    else:
-                        raise ValueError("未知方法")
+                (out,) = generate_block(
+                    enc,
+                    [x, y],
+                    [dict(id=1, src=0, tgt=1)],
+                    meta,
+                    method,
+                    eps,
+                    evidence=row,
+                    dest=dest,
+                )
+                if method not in OFFICIAL:
                     out.save(dest)
                 if device == "cuda":
                     torch.cuda.synchronize()
-                row.update(seconds=round(time.monotonic() - start, 3), trace=trace)
+                row.update(seconds=round(time.monotonic() - start, 3))
+                row.setdefault("trace", [])
                 with Image.open(dest) as png:
                     if png.format != "PNG":
                         raise ValueError("需要 PNG")

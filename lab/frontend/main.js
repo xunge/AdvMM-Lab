@@ -12,6 +12,7 @@ const state = {
   archived: "历史记录",
 };
 const names = {
+  guide: ["方法说明", "按生成原理查阅参考论文、原始数据集与本地实现差异。"],
   papers: ["论文复现", "对照论文实现、实验配置与本地模型的实际回答。"],
   bench: ["批量评测", "在同一组图像上比较生成方法、模型和防御处理。"],
   corpus: [
@@ -124,17 +125,6 @@ $("swap").onclick = () => {
   inputs();
 };
 function options() {
-  const option = (m) =>
-    '<label class="option" title="' +
-    esc(m.missing.join("、")) +
-    '"><input type=checkbox value="' +
-    esc(m.name) +
-    '" ' +
-    (m.missing.length ? "disabled" : m.revision ? "checked" : "") +
-    ">" +
-    esc(m.name) +
-    (m.missing.length ? " · 缺文件" : "") +
-    "</label>";
   const current = $("judge_id").value;
   $("judge_id").innerHTML = env.judges
     .map(
@@ -151,10 +141,6 @@ function options() {
     .join("");
   if (env.judges.some((j) => j.ready && j.id === current))
     $("judge_id").value = current;
-  $("transfer").innerHTML = env.methods
-    .filter((m) => transfer.includes(m.name))
-    .map(option)
-    .join("");
   $("judgeList").innerHTML = env.judges
     .map(
       (j) =>
@@ -167,26 +153,13 @@ function options() {
         "</label>",
     )
     .join("");
-  $("baselines").innerHTML = env.methods
-    .filter((m) => baselineNames.includes(m.name))
-    .map(option)
-    .join("");
-  $("methods").innerHTML = env.methods
-    .filter((m) => m.revision)
-    .map(option)
-    .join("");
-  $("lite").innerHTML = env.methods
-    .filter(
-      (m) =>
-        !m.revision &&
-        !baselineNames.includes(m.name) &&
-        !transfer.includes(m.name),
-    )
-    .map(option)
-    .join("");
+  renderChooser(
+    "methods",
+    env.methods.filter((m) => m.engine === "official").map((m) => m.name),
+  );
+  initGuide();
   plan();
 }
-const transfer = ["DI-FGSM", "TI-FGSM", "NI-FGSM", "BSR-CLIP", "V-Align"];
 const hints = {
   qwen25: "3B · 中文分类",
   qwen3: "32B · 显存不足时部分加载至 CPU",
@@ -194,7 +167,7 @@ const hints = {
   smol: "500M · 推荐英文分类和英文标签",
   intern: "1B · InternVL3",
 };
-const baselineNames = ["FGSM", "PGD", "MI-FGSM", "Gaussian"];
+
 const sweeps = {
   eps: [4, 8, 16],
   steps: [10, 50, 100],
@@ -212,9 +185,8 @@ const defaults = {
   tokens: 12,
   question: "animal",
 };
-const once = (m) => m.startsWith("Any") || ["FGSM", "Gaussian"].includes(m);
-const usesClip = (m) =>
-  [...transfer, "FGSM", "PGD", "MI-FGSM", "M-single", "FOA-single"].includes(m);
+const once = (name) => env?.methods.find((m) => m.name === name)?.once;
+const usesClip = (name) => env?.methods.find((m) => m.name === name)?.clip;
 const judgeName = (r) =>
   env.judges.find((j) => j.id === (r.judge_id || "qwen25"))?.name ||
   r.qwen_path;
@@ -230,10 +202,7 @@ function apply(config, methods) {
     "#form input[type=checkbox]:not(#judgeList input)",
   ))
     el.checked = !el.disabled && methods.includes(el.value);
-  $("transferBox").open = !!$("transfer").querySelector(":checked");
-  $("baselines").parentElement.open =
-    !!$("baselines").querySelector(":checked");
-  $("ablation").open = !!$("lite").querySelector(":checked");
+  syncChooser("methods");
   $("sweep").value = "";
   plan();
 }
@@ -279,8 +248,12 @@ $("preset").onchange = () => {
   const methods = {
     quick: ["FGSM", "PGD"],
     paper: env.methods.filter((m) => m.revision).map((m) => m.name),
-    controls: baselineNames,
-    transfer,
+    controls: env.methods
+      .filter((m) => ["梯度基线", "随机对照"].includes(m.group))
+      .map((m) => m.name),
+    transfer: env.methods
+      .filter((m) => m.group === "迁移增强" || m.name === "V-Align")
+      .map((m) => m.name),
     local: ["M-single", "FOA-single"],
   };
   apply(

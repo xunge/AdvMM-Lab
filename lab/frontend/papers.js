@@ -55,6 +55,7 @@ $("paperPlan").onclick = () => {
     steps: 20,
     seed: 2023,
     alpha: 1,
+    seed_origin: 0,
   };
   show("bench");
 };

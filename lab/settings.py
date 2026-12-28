@@ -4,6 +4,8 @@ import json
 import os
 from pathlib import Path
 
+from catalog import CATALOG
+
 ROOT = Path(__file__).resolve().parent
 PROJECT = ROOT.parent
 STORE = Path(os.environ.get("VL_MODELS", Path.home() / "share/model")).expanduser().resolve()
@@ -24,7 +26,7 @@ REPOS = {
         "f7f36bd1cb4e3a761d73d584866d0a9c6b4d2805",
     ),
 }
-OFFICIAL = list(REPOS)[:3]
+OFFICIAL = [name for name, spec in CATALOG.items() if spec["engine"] == "official"]
 B16 = STORE / "clip-vit-base-patch16"
 B32 = STORE / "clip-vit-base-patch32"
 LAION = STORE / "CLIP-ViT-g-14-laion2B-s12B-b42K"
@@ -43,10 +45,8 @@ JUDGES = {"qwen25": QWEN, "qwen3": QWEN3}
 EXTRA = json.loads((ROOT / "judges.json").read_text())
 JUDGES.update({k: STORE / r["repo"].split("/")[-1] for k, r in EXTRA.items()})
 BACKBONES = {"B32": B32, "B16": B16}
-BASELINES = ["FGSM", "PGD", "MI-FGSM", "Gaussian"]
 TRANSFER = ["DI-FGSM", "TI-FGSM", "NI-FGSM", "BSR-CLIP", "V-Align"]
-BASELINES += TRANSFER
-METHODS = OFFICIAL + ["M-single", "FOA-single", "AnyAttack-mini"] + BASELINES
+METHODS = list(CATALOG)
 
 CORPORA = json.loads((ROOT / "corpora.json").read_text())
 
@@ -57,5 +57,4 @@ def corpus_dir(key):
     return PROJECT / "data" / ("cifar100pairs" if key == "cifar10" else key + "-pairs")
 
 
-STUDY_METHODS = BASELINES + OFFICIAL + ["MPC-CLIP", "IAU-FOA-2"]
 DEFENSES = ["jpeg", "resize", "median", "csr", "ttc"]

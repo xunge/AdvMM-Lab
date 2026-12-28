@@ -1,6 +1,14 @@
 # VL Lab · 多模态对抗样本生成与评估
 
-本地评估支持 Qwen2.5-VL-3B、Qwen3-VL-32B、Qwen3-VL-2B、InternVL3-1B 和 SmolVLM-500M。参见[新增算法调研、模型清单及验证](docs/transfer.md)。工作台支持图像配对、三种官方生成方法、单卡队列、结果复核、统计与报告导出。示例任务为动物类别问答。生成阶段使用作者代码，评估阶段只调用本地模型。
+本地评估支持 Qwen2.5-VL-3B、Qwen3-VL-32B、Qwen3-VL-2B、InternVL3-1B 和 SmolVLM-500M。参见[新增算法调研、模型清单及验证](docs/transfer.md)。工作台支持图像配对、三种官方生成方法、单卡队列、结果复核、统计与报告导出。示例任务为动物类别问答。生成方法包括作者代码、本地改编、梯度基线和随机对照，评估阶段只调用本地模型。
+
+## 方法说明与统一接口
+
+[方法原理和论文数据集](docs/methods.md) · [平台方法索引](http://127.0.0.1:8765/#guide) · [方法 API](http://127.0.0.1:8765/api/methods)
+
+单样本与批量评测共用 17 种生成方法。可在「方法说明」按名称或数据集检索，载入任一入口后再选择图片、参数与模型。
+
+运行 `.venv/bin/python scripts/method_guide.py` 可从目录生成说明文档。运行 `.venv/bin/python scripts/check_generators.py` 可在临时目录对比两端生成结果，需要 GPU 和全部相关权重。本机以 Imagenette 第一对图、8/255 预算、2 步和种子 2023 验证，17 种方法在单样本和单对批量的 PNG 摘要均一致。此项仅核验接口，不衡量方法效果。
 
 ## 近期论文复现
 
@@ -10,7 +18,7 @@
 
 [评测流程及结果](docs/benchmark/README.md) · [四组汇总报告](docs/benchmark/report.html) · [全部样本配对](docs/benchmark/pairs.csv) · [逐条结果](docs/benchmark/results.csv)
 
-在「样本库」中按测试集和原图类别筛选，点击一对图片载入单样本实验。批量评测使用固定样本清单，支持 14 个选项，包括 M-Attack、FOA-Attack 和 AnyAttack。选择预算、模型和防御处理后，任务中心的同一 GPU 队列将串行执行任务。在「批量评测」查看进度、取消或复用配置。在「迁移与防御」检查跨模型命中、质量指标和防御对照，可下载 SVG、CSV 和自包含 HTML。
+在「样本库」中按测试集和原图类别筛选，点击一对图片载入单样本实验。批量评测使用固定样本清单，支持全部 17 种生成方法，包括 M-Attack、FOA-Attack 和 AnyAttack。选择预算、模型和防御处理后，任务中心的同一 GPU 队列将串行执行任务。在「批量评测」查看进度、取消或复用配置。在「迁移与防御」检查跨模型命中、质量指标和防御对照，可下载 SVG、CSV 和自包含 HTML。
 
 ## 启动
 
@@ -103,6 +111,8 @@ CUDA_VISIBLE_DEVICES='' ./lab/local.sh -m unittest -v
 
 ## API 约定
 
+- GET /api/methods 返回方法目录、论文数据集、版本及缺失依赖。
+- POST /api/studies 接受 dataset、count、methods、budgets、judges、defenses 与共享生成参数。返回批量任务编号。
 - GET /api/models 返回本机 GPU、权重路径与方法可用性。
 - POST /api/jobs 接受 source、target、methods、eps、steps 与可选 src、tgt。图片为无前缀 Base64。响应 202 表示入队。
 - GET /api/jobs 返回摘要。GET /api/jobs/{id} 返回原始追踪数据。

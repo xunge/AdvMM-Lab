@@ -74,7 +74,7 @@ def generate_iau(method, src, tgt, out, eps, steps, seed, alpha):
     import os
     import subprocess
 
-    from settings import PROJECT, ROOT
+    from settings import PROJECT, Q3_LIB, ROOT
 
     root = UPSTREAM / "IAU-FOA"
     subprocess.run(
@@ -100,12 +100,58 @@ def generate_iau(method, src, tgt, out, eps, steps, seed, alpha):
             f"attack.steps={steps}",
             f"attack.alpha={alpha}",
             f"seed={offset}",
-            "model.surrogates=[B16,B32]",
+            *(["model.surrogates=[B16,B32]"] if method == "IAU-FOA-2" else []),
         ],
-        env={**os.environ, "CUBLAS_WORKSPACE_CONFIG": ":4096:8"},
+        env={**os.environ, "CUBLAS_WORKSPACE_CONFIG": ":4096:8", "PYTHONPATH": str(Q3_LIB)},
         check=True,
     )
-    if "skip copy" in (out / "generate.log").read_text():
+    log = (out / "generate.log").read_text()
+    if "skip copy" in log:
+        if "CUDA out of memory" in log:
+            raise RuntimeError("IAU-FOA 显存不足，已终止生成。请释放显存后重试。")
         raise RuntimeError("IAU-FOA 增广梯度未全部完成，请检查运行日志")
     for p in (out / "pair").glob("*.png"):
         p.rename(out / p.name)
+
+
+def generate_full(method, src, tgt, out, eps, steps, seed, alpha, labels):
+    import os
+    import subprocess
+
+    from settings import Q3_LIB, ROOT
+
+    tmp = src.parent
+    for folder in (src, tgt):
+        (folder / "pair").mkdir()
+        for p in folder.glob("*.png"):
+            p.rename(folder / "pair" / p.name)
+    config = tmp / "ensemble.json"
+    output = tmp / "outputs"
+    write(
+        config,
+        dict(
+            method=method,
+            src=str(src),
+            tgt=str(tgt),
+            output=str(output),
+            eps=eps,
+            steps=steps,
+            seed=seed,
+            alpha=alpha,
+            labels=labels,
+        ),
+    )
+    subprocess.run(
+        [sys.executable, ROOT / "ensemble.py", config],
+        env={
+            **os.environ,
+            "PYTHONPATH": str(Q3_LIB),
+            "PYTHONHASHSEED": str(seed),
+            "CUBLAS_WORKSPACE_CONFIG": ":4096:8",
+        },
+        check=True,
+    )
+    out.mkdir()
+    for path in (src / "pair").glob("*.png"):
+        (generated,) = output.rglob(path.name)
+        generated.rename(out / path.name)

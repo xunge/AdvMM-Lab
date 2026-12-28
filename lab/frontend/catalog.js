@@ -1,4 +1,17 @@
 "use strict";
+function implementationTag(m) {
+  if (!m.implementation) return "";
+  const author = ["官方实现", "官方权重", "作者代码"].includes(
+    m.implementation,
+  );
+  return (
+    '<span class="implTag' +
+    (author ? " author" : "") +
+    '">' +
+    esc(m.implementation) +
+    "</span>"
+  );
+}
 function methodInfo(m) {
   const source = m.url
     ? '<a href="' +
@@ -11,6 +24,8 @@ function methodInfo(m) {
     "<strong>" +
     esc(m.name) +
     "</strong>　" +
+    implementationTag(m) +
+    "　" +
     source +
     "<p>" +
     esc(m.description) +
@@ -25,24 +40,35 @@ function explain(container, name) {
   const m = env.methods.find((m) => m.name === name);
   if (m) container.querySelector(".methodNote").innerHTML = methodInfo(m);
 }
+function updateSelection(container) {
+  const selected = container.querySelectorAll("input:checked").length;
+  container.querySelector(".methodSelection").textContent =
+    "已选择 " + selected + " 项　·　共 " + env.methods.length + " 项";
+}
 function syncChooser(id) {
   const container = $(id);
   for (const group of container.querySelectorAll("details")) {
     const num = group.querySelectorAll("input:checked").length;
     group.open = !!num;
-    group.querySelector("small").textContent =
-      num + " / " + group.querySelectorAll("input").length;
+    updateCount(group);
   }
+  updateSelection(container);
   explain(
     container,
     container.querySelector("input:checked")?.value || env.methods[0].name,
   );
 }
+function updateCount(group) {
+  const all = group.querySelectorAll("input").length;
+  const number = group.querySelectorAll("input:checked").length;
+  group.querySelector("small").textContent = number + " / " + all;
+  group.classList.toggle("hasSelection", number > 0);
+}
 function renderChooser(id, defaults) {
   const container = $(id);
   const groups = [...new Set(env.methods.map((m) => m.group))];
   container.innerHTML =
-    '<div class="methodNote"></div>' +
+    '<div class="methodSelection"></div><div class="methodNote"></div>' +
     groups
       .map(
         (group) =>
@@ -62,13 +88,16 @@ function renderChooser(id, defaults) {
                     ? "checked"
                     : "") +
                 ">" +
+                "<span>" +
                 esc(m.name) +
                 (m.missing.length ? " · 缺文件" : "") +
+                "</span>" +
+                implementationTag(m) +
                 '</label><button type="button" class="link" aria-label="查看 ' +
                 esc(m.name) +
-                ' 说明" data-method="' +
+                ' 详情" data-method="' +
                 esc(m.name) +
-                '">说明</button></div>',
+                '">详情</button></div>',
             )
             .join("") +
           "</details>",
@@ -81,10 +110,8 @@ function renderChooser(id, defaults) {
   container.onchange = (e) => {
     const group = e.target.closest("details");
     if (!group) return;
-    group.querySelector("small").textContent =
-      group.querySelectorAll("input:checked").length +
-      " / " +
-      group.querySelectorAll("input").length;
+    updateCount(group);
+    updateSelection(container);
     explain(container, e.target.value);
   };
   syncChooser(id);
@@ -101,6 +128,12 @@ function initGuide() {
     scope: "仅在批量评测中作为图像预处理，使用 CLIP B/32，再交给所选模型判分。",
   }));
   const entries = [...env.methods, ...defenses];
+  const impl = $("guideImplementation");
+  impl.innerHTML =
+    '<option value="">全部实现类型</option>' +
+    [...new Set(env.methods.map((m) => m.implementation))]
+      .map((label) => "<option>" + esc(label) + "</option>")
+      .join("");
   const filter = $("guideFilter"),
     q = $("guideQuery");
   filter.innerHTML =
@@ -112,7 +145,16 @@ function initGuide() {
     const list = entries.filter(
       (m) =>
         (!filter.value || m.group === filter.value) &&
-        [m.name, m.description, m.scope, m.datasets, m.paper]
+        (!impl.value || impl.value === m.implementation) &&
+        [
+          m.name,
+          m.description,
+          m.scope,
+          m.datasets,
+          m.paper,
+          m.implementation,
+          m.group,
+        ]
           .join(" ")
           .toLowerCase()
           .includes(q.value.trim().toLowerCase()),
@@ -144,7 +186,7 @@ function initGuide() {
         )
         .join("") || "<p>未找到匹配的方法。</p>";
   }
-  q.oninput = filter.onchange = draw;
+  q.oninput = filter.onchange = impl.onchange = draw;
   $("guideList").onclick = (e) => {
     const { one, many } = e.target.dataset;
     if (one) {

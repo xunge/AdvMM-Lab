@@ -247,21 +247,31 @@ $("preset").onchange = () => {
   if (!key) return;
   const methods = {
     quick: ["FGSM", "PGD"],
-    paper: env.methods.filter((m) => m.revision).map((m) => m.name),
-    controls: env.methods
-      .filter((m) => ["梯度基线", "随机对照"].includes(m.group))
+    paper: env.methods
+      .filter((m) => m.engine === "official")
       .map((m) => m.name),
-    transfer: env.methods
-      .filter((m) => m.group === "迁移增强" || m.name === "V-Align")
-      .map((m) => m.name),
+    recent: ["IAU-FOA", "MPCAttack", "V-Attack"],
+    iau: ["IAU-FOA", "IAU-FOA-2"],
+    mpc: ["MPCAttack", "MPC-CLIP"],
+    value: ["V-Attack", "V-Align"],
+    controls: ["FGSM", "PGD", "MI-FGSM", "Gaussian"],
+    transfer: ["DI-FGSM", "TI-FGSM", "NI-FGSM", "BSR-CLIP", "V-Align"],
     local: ["M-single", "FOA-single"],
   };
   apply(
     {
       question: $("question").value,
-      steps: { quick: 10, paper: 300, controls: 40, transfer: 40, local: 50 }[
-        key
-      ],
+      steps: {
+        recent: 20,
+        iau: 20,
+        mpc: 20,
+        value: 20,
+        quick: 10,
+        paper: 300,
+        controls: 40,
+        transfer: 40,
+        local: 50,
+      }[key],
     },
     methods[key],
   );

@@ -1,5 +1,7 @@
 # 近期论文方法在本地多模态模型上的迁移实验
 
+> 本页保留原实验配置。IAU-FOA-2、MPC-CLIP 和 V-Align 的数据仅代表这些变体。新增的三个作者代码版本见[方法说明](../methods.md)。
+
 [平台入口](http://jiang6000_8.xungejiang.com:8765/#papers) · [页面截图](reproduction.png) · [CIFAR-10 明细](cifar10.csv) · [Imagenette 明细](imagenette.csv) · [运行配置与耗时](configs.json)
 
 ## 选型依据及复现边界

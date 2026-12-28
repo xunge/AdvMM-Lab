@@ -17,12 +17,18 @@ def guide():
 
 设原图为 x，目标图为 t，输出为 x + δ。生成器将输出限制在合法像素范围，每个通道的改变量不超过 ε/255。特征对齐方法使用代理编码器衡量输出图与目标图是否接近。随机对照只使用原图。预训练生成器直接预测扰动，迭代方法则在每次更新后重新约束扰动。最终由独立的视觉语言模型回答分类问题。
 
-|分组|平台方法|方法描述|本地实现范围|参考论文|
-|---|---|---|---|---|"""
+|分组|平台方法|实现标记|方法描述|本地实现范围|参考论文|
+|---|---|---|---|---|---|"""
     for m in CATALOG.values():
         link = f"[{m['paper']}]({m['url']})" if m["url"] else "无"
-        yield f"|{m['group']}|{m['name']}|{m['description']}|{m['scope']}|{link}|"
+        yield f"|{m['group']}|{m['name']}|{m['implementation']}|{m['description']}|{m['scope']}|{link}|"
     yield """
+## 作者代码与本地调整
+
+- [IAU-FOA](https://github.com/jiaxiaojunQAQ/IAU-FOA) 与 [MPCAttack](https://github.com/LiYuanBoJNU/MPCAttack/tree/7b195a5bcbaeaf1e8534d101199810a2782caad3) 使用五个代理。DINOv2 权重位于 /home/jiang/share/model/dinov2-base，文件摘要见 [dino.sha256](dino.sha256)。MPCAttack 的固定迭代次数改由平台参数指定。为减少 GPU 反向传播的数值差异，启用确定性算法，随机裁剪与缩放放到 CPU 上执行，梯度仍传回 GPU。
+- [V-Attack](https://github.com/Summu77/V-Attack/tree/22a99e186b49b4d6d5f98e8069554a3dd8c5de04) 从样本配对中读取类别文本，建议使用英文标签。MPCAttack 和 V-Attack 的部分文本处理复用本地 CLIP B/32 分词器或处理器。
+- 实现标记描述代码或权重来源。对比论文报告的指标时，还需核对数据集、步数、提示词和判分规则。
+
 ## 防御方法
 
 CSR 比较图像和低通参考图的特征，低于阈值时校正像素。TTC 根据图像在加噪前后的特征稳定性选择更新方案。两者在批量评测中作用于原图、目标图和生成图，比较时仅保留处理前后均通过基线的配对。[实现参数与结果](papers/README.md)。

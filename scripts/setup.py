@@ -17,6 +17,8 @@ def verify(path, checksum):
 
 def url(name, checksum):
     folder, file = name.split("/", 1)
+    if folder == "dinov2-base":
+        return f"https://modelscope.cn/models/facebook/dinov2-base/resolve/master/{file}"
     if folder == "openai-clip":
         return f"https://openaipublic.azureedge.net/clip/models/{checksum}/{file}"
     if folder == "VL-Lab":
@@ -34,7 +36,7 @@ def url(name, checksum):
 
 
 def ensure_models(fetch):
-    for manifest in ["migrated", "downloaded"]:
+    for manifest in ["migrated", "downloaded", "dino"]:
         for line in (PROJECT / "docs" / f"{manifest}.sha256").read_text().splitlines():
             h, key = line.split(maxsplit=1)
             path = STORE / key

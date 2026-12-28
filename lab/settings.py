@@ -20,6 +20,8 @@ REPOS = {
         "jiamingzhang94/AnyAttack",
         "510d0e775b542af42b02b6fc2dff2da1eac9831f",
     ),
+    "MPCAttack": ("LiYuanBoJNU/MPCAttack", "7b195a5bcbaeaf1e8534d101199810a2782caad3"),
+    "V-Attack": ("Summu77/V-Attack", "22a99e186b49b4d6d5f98e8069554a3dd8c5de04"),
     "CSR": ("Summu77/CSR", "a5009cc02f1c7ec8a554a12e77cd1f171a0d60ce"),
     "kmeans_pytorch": (
         "subhadarship/kmeans_pytorch",
@@ -27,6 +29,7 @@ REPOS = {
     ),
 }
 OFFICIAL = [name for name, spec in CATALOG.items() if spec["engine"] == "official"]
+DINO = STORE / "dinov2-base"
 B16 = STORE / "clip-vit-base-patch16"
 B32 = STORE / "clip-vit-base-patch32"
 LAION = STORE / "CLIP-ViT-g-14-laion2B-s12B-b42K"

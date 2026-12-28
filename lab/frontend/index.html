@@ -167,13 +167,14 @@
             <h2>方法索引</h2>
             <small id="guideCount"></small>
           </div>
-          <div class="two">
+          <div class="guideFilters">
             <input
               type="search"
               id="guideQuery"
               aria-label="检索方法"
               placeholder="搜索方法、论文或数据集"
-            /><select aria-label="方法分类" id="guideFilter"></select>
+            /><select aria-label="方法分类" id="guideFilter"></select
+            ><select id="guideImplementation" aria-label="实现类型"></select>
           </div>
           <p>
             论文数据用于说明原始实验。平台使用上传的图像或样本库配对，单样本默认在两个类别和其他之间选择，批量使用测试集十个类别。
@@ -192,7 +193,13 @@
             <select id="preset">
               <option value="">手动配置</option>
               <option value="quick">快速验证 · FGSM + PGD</option>
-              <option value="paper">论文三方法 · 300 步</option>
+              <option value="paper">
+                M-Attack、FOA-Attack、AnyAttack · 300 步
+              </option>
+              <option value="recent">近期论文 · 三种作者代码</option>
+              <option value="iau">IAU-FOA · 五代理与双代理</option>
+              <option value="mpc">MPCAttack · 多模态与图像消融</option>
+              <option value="value">V-Attack · 文本引导与 V-Align</option>
               <option value="transfer">跨模型迁移 · 5 种方法</option>
               <option value="controls">基线对照 · 4 种方法</option>
               <option value="local">单编码器消融 · 2 种方法</option>

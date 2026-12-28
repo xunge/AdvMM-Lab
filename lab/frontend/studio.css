@@ -799,6 +799,9 @@ tr:hover td {
 #guideList p {
   margin: 5px 0 0;
 }
+.methodNote a {
+  white-space: nowrap;
+}
 .methodNote a,
 #guide a {
   color: var(--green);
@@ -850,5 +853,59 @@ tr:hover td {
   }
   #guideList article > div:last-child {
     flex-direction: row;
+  }
+}
+.guideFilters {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 10px;
+  margin: 12px 0;
+}
+.implTag {
+  display: inline-block;
+  white-space: nowrap;
+  font: 500 11px/1.6 system-ui;
+  background: #eef0f4;
+  color: #4c5b6c;
+  padding: 1px 6px;
+  border-radius: 3px;
+}
+.implTag.author {
+  background: #e5f3ef;
+  color: #186353;
+}
+.methodLine .implTag {
+  margin-left: auto;
+}
+.methodSelection {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 2px 0 9px;
+}
+.methodLine .option {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.methodChooser .hasSelection summary small {
+  font-weight: 600;
+  color: var(--green);
+}
+.methodChooser details {
+  border-top: 1px solid var(--line);
+  padding: 9px 0 1px;
+  margin-top: 9px;
+}
+.methodChooser summary {
+  font-weight: 500;
+}
+#guideList p {
+  line-height: 1.75;
+}
+@media (max-width: 760px) {
+  .guideFilters {
+    grid-template-columns: 1fr 1fr;
+  }
+  .guideFilters input {
+    grid-column: 1/-1;
   }
 }

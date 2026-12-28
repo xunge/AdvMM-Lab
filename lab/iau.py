@@ -4,10 +4,10 @@ import runpy
 import sys
 
 from official import revision
-from settings import B16, B32, UPSTREAM
+from settings import B16, B32, DINO, JUDGES, LAION, UPSTREAM
 
 if __name__ == "__main__":
-    from transformers import CLIPModel
+    from transformers import AutoModel, AutoModelForImageTextToText, CLIPModel
 
     revision("kmeans_pytorch")
     root = UPSTREAM / "IAU-FOA"
@@ -35,8 +35,21 @@ if __name__ == "__main__":
     load = CLIPModel.from_pretrained
 
     def local(key):
-        paths = {"openai/clip-vit-base-patch16": B16, "openai/clip-vit-base-patch32": B32}
+        paths = {
+            "laion/CLIP-ViT-G-14-laion2B-s12B-b42K": LAION,
+            "openai/clip-vit-base-patch16": B16,
+            "openai/clip-vit-base-patch32": B32,
+        }
         return load(str(paths[key]), local_files_only=True)
 
     CLIPModel.from_pretrained = staticmethod(local)
+
+    def redirect(cls, path):
+        original = cls.from_pretrained
+        cls.from_pretrained = staticmethod(
+            lambda key, **kw: original(str(path), local_files_only=True, **kw)
+        )
+
+    redirect(AutoModel, DINO)
+    redirect(AutoModelForImageTextToText, JUDGES["intern"])
     runpy.run_path(str(root / "IAU_FOA.py"), run_name="__main__")

@@ -167,7 +167,7 @@ def experiment(
                 (out,) = generate_block(
                     enc,
                     [x, y],
-                    [dict(id=1, src=0, tgt=1)],
+                    [dict(id=1, src=0, tgt=1, source=source, target=target)],
                     meta,
                     method,
                     eps,

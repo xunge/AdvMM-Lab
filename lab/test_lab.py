@@ -248,9 +248,23 @@ class API(unittest.TestCase):
         return r.json()["id"]
 
     def test_shared_catalog(self):
+        from collections import Counter
+
         from catalog import CATALOG, PAPERS
 
-        self.assertEqual(len(CATALOG), 17)
+        self.assertEqual(
+            Counter(m["group"] for m in CATALOG.values()),
+            {
+                "多模态对抗攻击方法": 9,
+                "传统梯度攻击方法": 7,
+                "消融实验方法": 3,
+                "随机扰动对照": 1,
+            },
+        )
+        self.assertEqual(
+            len({m["paper"] for m in CATALOG.values() if m["group"] == "多模态对抗攻击方法"}), 6
+        )
+        self.assertTrue(all(m["implementation"] for m in CATALOG.values()))
         self.assertEqual(
             {m["paper"] for m in CATALOG.values() if m["paper"]} | {"CSR", "TTC"}, set(PAPERS)
         )

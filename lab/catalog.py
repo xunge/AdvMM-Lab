@@ -52,9 +52,31 @@ def reference(paper):
 CATALOG = {}
 
 
-def add(name, group, engine, description, scope, paper=None, *, clip=False, once=False):
+def add(
+    name,
+    group,
+    engine,
+    description,
+    scope,
+    paper=None,
+    *,
+    clip=False,
+    once=False,
+    implementation=None,
+):
+    if not implementation:
+        implementation = {
+            "official": "官方权重" if once else "官方实现",
+            "baseline": "随机对照" if once and not clip else "本地适配",
+            "iau": "缩减配置",
+            "contrast": "消融实现",
+            "mini": "自训权重",
+            "iterate": "简化实现",
+            "ensemble": "作者代码",
+        }[engine]
     CATALOG[name] = dict(
         name=name,
+        implementation=implementation,
         group=group,
         engine=engine,
         description=description,
@@ -67,7 +89,7 @@ def add(name, group, engine, description, scope, paper=None, *, clip=False, once
 
 add(
     "M-Attack",
-    "论文方法",
+    "多模态对抗攻击方法",
     "official",
     "对原图做随机裁剪，让不同视角的全局视觉特征接近目标图。",
     "作者代码，三编码器集成。",
@@ -75,7 +97,7 @@ add(
 )
 add(
     "FOA-Attack",
-    "论文方法",
+    "多模态对抗攻击方法",
     "official",
     "除整体语义外，把图像块聚成局部区域，再用最优传输匹配区域分布。",
     "作者代码，同时评价全局与局部匹配。",
@@ -83,7 +105,7 @@ add(
 )
 add(
     "AnyAttack",
-    "论文方法",
+    "多模态对抗攻击方法",
     "official",
     "从目标图提取特征，由预训练解码器一次生成可加到原图的噪声。",
     "使用作者 coco_bi.pt 权重，不重新预训练。",
@@ -91,16 +113,34 @@ add(
     once=True,
 )
 add(
+    "IAU-FOA",
+    "多模态对抗攻击方法",
+    "iau",
+    "用不同亮度、白平衡下的局部和全局匹配联合优化。",
+    "作者五代理配置，使用三套 CLIP、InternVL3-1B 和 DINOv2。",
+    "IAU-FOA",
+    implementation="作者代码",
+)
+add(
     "IAU-FOA-2",
-    "论文适配",
+    "多模态对抗攻击方法",
     "iau",
     "在不同亮度和白平衡下对齐全局与局部特征，允许局部区域不完全匹配。",
     "使用作者入口，原文五代理缩至 CLIP B/16 与 B/32。",
     "IAU-FOA",
 )
 add(
+    "MPCAttack",
+    "多模态对抗攻击方法",
+    "ensemble",
+    "联合原图、目标图和自动生成的描述，在多个视觉特征空间中对比优化。",
+    "三套 CLIP 与 InternVL3、DINOv2 联合生成，保留文本分支。",
+    "MPCAttack",
+    implementation="作者代码",
+)
+add(
     "MPC-CLIP",
-    "论文适配",
+    "多模态对抗攻击方法",
     "contrast",
     "比较当前图与原图、目标图的相似度，同时拉近目标、远离来源。",
     "仅保留图像对比损失和动量更新，省略文本及其他代理。",
@@ -108,12 +148,22 @@ add(
     clip=True,
 )
 add(
+    "V-Attack",
+    "多模态对抗攻击方法",
+    "ensemble",
+    "利用值向量自增强与类别文本定位相关区域，让特征向目标语义靠近。",
+    "作者三编码器集成。使用原类别与目标类别文本，目标图仅用于基线判分。",
+    "V-Attack",
+    implementation="作者代码",
+)
+add(
     "V-Align",
-    "论文适配",
+    "多模态对抗攻击方法",
     "baseline",
     "从注意力层提取值向量，寻找双向最近邻图像块并结合全局相似度。",
     "参考 V-Attack 的局部特征消融，未用文本引导及自值增强。",
     "V-Attack",
+    implementation="改编实现",
     clip=True,
 )
 for name, desc in [
@@ -127,7 +177,7 @@ for name, desc in [
 ]:
     add(
         name,
-        "迁移增强" if name.startswith(("DI-", "TI-", "NI-", "BSR")) else "梯度基线",
+        "传统梯度攻击方法",
         "baseline",
         desc,
         "采用单个 CLIP 的图像余弦距离，原论文采用分类任务。",
@@ -136,16 +186,8 @@ for name, desc in [
         once=name == "FGSM",
     )
 add(
-    "Gaussian",
-    "随机对照",
-    "baseline",
-    "向原图加入截断高斯噪声，观察随机变化对分类的影响。",
-    "标准差为预算的一半。生成时不用目标图，判分沿用同一目标。",
-    once=True,
-)
-add(
     "M-single",
-    "简化实验",
+    "消融实验方法",
     "iterate",
     "随机裁剪原图，只匹配一个编码器的全局特征。",
     "本地消融，数据集栏对应参考论文。",
@@ -154,7 +196,7 @@ add(
 )
 add(
     "FOA-single",
-    "简化实验",
+    "消融实验方法",
     "iterate",
     "在全局匹配上增加图像块聚类，比较区域间的传输代价。",
     "单编码器近似版，可调整聚类数。",
@@ -163,10 +205,19 @@ add(
 )
 add(
     "AnyAttack-mini",
-    "简化实验",
+    "消融实验方法",
     "mini",
     "用小型解码器将目标特征转换为像素扰动。",
     "本地模型用合成纹理训练，仅适配 B/32。数据集栏对应参考论文。",
     "AnyAttack",
+    once=True,
+)
+
+add(
+    "Gaussian",
+    "随机扰动对照",
+    "baseline",
+    "向原图加入截断高斯噪声，观察随机变化对分类的影响。",
+    "标准差为预算的一半。生成时不用目标图，判分沿用同一目标。",
     once=True,
 )

@@ -1,5 +1,6 @@
 """One image-generation contract for a single pair or a block of pairs."""
 
+import gc
 import hashlib
 import tempfile
 from pathlib import Path
@@ -30,7 +31,11 @@ def generate_block(enc, inputs, group, cfg, method, eps, *, evidence=None, dest=
     meta = {} if evidence is None else evidence
     if kind == "mini" and cfg.get("backbone", "B32") != "B32":
         raise ValueError("mini 仅支持 B32")
-    if kind in ("official", "iau"):
+    if kind in ("official", "iau", "ensemble"):
+        # Child processes cannot reuse the parent's cached CUDA allocations.
+        if torch.cuda.is_initialized():
+            gc.collect()
+            torch.cuda.empty_cache()
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             if kind == "official" and len(group) == 1:
@@ -52,11 +57,17 @@ def generate_block(enc, inputs, group, cfg, method, eps, *, evidence=None, dest=
                 with Image.open(path) as im:
                     yield im.convert("RGB")
                 return
+            extra = []
             runner = generate
             if kind == "iau":
                 from papers import generate_iau
 
                 runner = generate_iau
+            if kind == "ensemble":
+                from papers import generate_full
+
+                runner = generate_full
+                extra = [group]
             for key in ("src", "tgt"):
                 (d / key).mkdir()
                 for pair in group:
@@ -70,6 +81,7 @@ def generate_block(enc, inputs, group, cfg, method, eps, *, evidence=None, dest=
                 cfg["steps"],
                 cfg["seed"],
                 cfg["alpha"],
+                *extra,
             )
             for pair in group:
                 with Image.open(d / "out" / f"{pair['id']:03}.png") as im:

@@ -31,6 +31,7 @@ from settings import (
     B32,
     CORPORA,
     DEFENSES,
+    DINO,
     EXTRA,
     JUDGES,
     LAION,
@@ -90,6 +91,10 @@ def inventory():
         "OpenAI CLIP": [OPENAI],
         "AnyAttack COCO": [ANY],
         "mini": [MINI],
+        "DINOv2 Base": [
+            DINO / name
+            for name in ("config.json", "model.safetensors", "preprocessor_config.json")
+        ],
     }
     files[QWEN3.name] = [
         QWEN3 / name
@@ -126,16 +131,24 @@ def inventory():
         "AnyAttack": [4, 5],
         "AnyAttack-mini": [2, 6],
         "IAU-FOA-2": [1, 2],
+        "IAU-FOA": [1, 2, 3, 7],
+        "MPCAttack": [1, 2, 3, 7],
+        "V-Attack": [1, 2, 3],
     }
     methods = []
     for m in METHODS:
         ids = req.get(m, [])
         missing = [models[i]["name"] for i in ids if not available[i]]
-        if m in OFFICIAL:
-            for repo in [m, "kmeans_pytorch"] if m == "FOA-Attack" else [m]:
+        if m in OFFICIAL or m in ("MPCAttack", "V-Attack"):
+            for repo in [m, "kmeans_pytorch"] if m in ("FOA-Attack", "MPCAttack") else [m]:
                 if not (UPSTREAM / repo / ".git").exists():
                     missing.append(repo)
-        if m == "IAU-FOA-2":
+        if m in ("IAU-FOA", "MPCAttack"):
+            if not next(
+                item["ready"] for item in models if item["name"] == JUDGES["intern"].name
+            ):
+                missing.append("InternVL3-1B")
+        if m in ("IAU-FOA-2", "IAU-FOA"):
             if not (UPSTREAM / "kmeans_pytorch" / ".git").exists() or any(
                 not (UPSTREAM / "IAU-FOA" / line.split()[1]).is_file()
                 for line in (PROJECT / "docs/iau.sha256").read_text().splitlines()

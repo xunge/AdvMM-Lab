@@ -2,12 +2,21 @@
 const papers = [
   [
     "攻击",
+    "V-Attack",
+    "CVPR 2026",
+    "https://arxiv.org/abs/2511.20223",
+    "https://github.com/Summu77/V-Attack",
+    "V-Attack · 三编码器 / V-Align · 改编实现",
+    "作者实现用原类别和目标类别文本引导值向量更新。V-Align 改用图像块双向匹配。",
+  ],
+  [
+    "攻击",
     "IAU-FOA",
     "2026.10",
     "https://arxiv.org/abs/2610.06977",
     "https://github.com/jiaxiaojunQAQ/IAU-FOA",
-    "IAU-FOA-2 · 双编码器",
-    "运行作者的增强与最优传输代码。保留 5 档亮度、白平衡扰动和 10 个聚类中心，使用 B/16 与 B/32 两个代理。",
+    "IAU-FOA · 五代理 / IAU-FOA-2 · 双代理",
+    "运行作者的增强与最优传输代码。保留 5 档亮度、白平衡扰动和 10 个聚类中心，双代理版仅使用 B/16 与 B/32。",
   ],
   [
     "攻击",
@@ -15,8 +24,8 @@ const papers = [
     "2026.03",
     "https://arxiv.org/abs/2603.04846",
     "https://github.com/LiYuanBoJNU/MPCAttack",
-    "MPC-CLIP · 损失消融",
-    "单 CLIP 图像分支，复用正负对比目标与动量规则。省略文本、InternVL 与 DINOv2，不能代表完整 MPCAttack。",
+    "MPCAttack · 五代理 / MPC-CLIP · 损失消融",
+    "原版融合图像与描述文本。消融版只用单 CLIP 图像分支，复用正负对比目标与动量规则。省略文本、InternVL 与 DINOv2，不能代表完整 MPCAttack。",
   ],
   [
     "防御",
@@ -87,7 +96,16 @@ async function papersRefresh() {
       (r) =>
         r.state === "done" &&
         [...r.config.methods, ...r.config.defenses].some((x) =>
-          ["IAU-FOA-2", "MPC-CLIP", "csr", "ttc"].includes(x),
+          [
+            "IAU-FOA",
+            "MPCAttack",
+            "V-Attack",
+            "V-Align",
+            "IAU-FOA-2",
+            "MPC-CLIP",
+            "csr",
+            "ttc",
+          ].includes(x),
         ),
     )
     .map(

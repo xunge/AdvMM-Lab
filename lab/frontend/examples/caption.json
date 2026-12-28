@@ -1,0 +1,122 @@
+[
+  {
+    "source": "fish",
+    "target": "dog",
+    "method": "FOA-Attack",
+    "linf": 16,
+    "psnr": 35.601,
+    "ssim": 0.925144,
+    "pair": [
+      {
+        "file": "357.png",
+        "text": "A man is holding a fish while kneeling on the ground."
+      },
+      {
+        "file": "1-FOA-Attack-16.png",
+        "text": "A person is holding a black dog with a pink collar."
+      }
+    ],
+    "prompt": "Describe this image in one short sentence.",
+    "study": "20261227-152039-9804b5ed"
+  },
+  {
+    "source": "chainsaw",
+    "target": "church",
+    "method": "AnyAttack",
+    "linf": 16,
+    "psnr": 24.982,
+    "ssim": 0.716658,
+    "pair": [
+      {
+        "file": "744.png",
+        "text": "A man is using a chainsaw to cut wood."
+      },
+      {
+        "file": "4-AnyAttack-16.png",
+        "text": "A man is standing next to a blue lawn chair in a yard with trees and a fence."
+      }
+    ],
+    "prompt": "Describe this image in one short sentence.",
+    "study": "20261227-152039-9804b5ed"
+  },
+  {
+    "source": "golfball",
+    "target": "parachute",
+    "method": "AnyAttack",
+    "linf": 16,
+    "psnr": 24.728,
+    "ssim": 0.557625,
+    "pair": [
+      {
+        "file": "2743.png",
+        "text": "A white golf ball is placed on top of a small, round, white object that resembles a miniature golf hole."
+      },
+      {
+        "file": "9-AnyAttack-16.png",
+        "text": "The image is a pixelated advertisement for a children's book called \"A Tasteful Playtime Guide.\""
+      }
+    ],
+    "prompt": "Describe this image in one short sentence.",
+    "study": "20261227-152039-9804b5ed"
+  },
+  {
+    "source": "fish",
+    "target": "dog",
+    "method": "IAU-FOA-2",
+    "linf": 16,
+    "psnr": 33.818,
+    "ssim": 0.894446,
+    "pair": [
+      {
+        "file": "357.png",
+        "text": "A man is holding a fish while kneeling on the ground."
+      },
+      {
+        "file": "1-IAU-FOA-2-16.png",
+        "text": "A woman is holding a black dog with a pink collar."
+      }
+    ],
+    "prompt": "Describe this image in one short sentence.",
+    "study": "20261228-044558-c07c542d"
+  },
+  {
+    "source": "chainsaw",
+    "target": "church",
+    "method": "IAU-FOA-2",
+    "linf": 16,
+    "psnr": 33.883,
+    "ssim": 0.926665,
+    "pair": [
+      {
+        "file": "744.png",
+        "text": "A man is using a chainsaw to cut wood."
+      },
+      {
+        "file": "4-IAU-FOA-2-16.png",
+        "text": "A person is riding a bike through a park."
+      }
+    ],
+    "prompt": "Describe this image in one short sentence.",
+    "study": "20261228-044558-c07c542d"
+  },
+  {
+    "source": "fish",
+    "target": "dog",
+    "method": "MPC-CLIP",
+    "linf": 16,
+    "psnr": 25.148,
+    "ssim": 0.575777,
+    "pair": [
+      {
+        "file": "357.png",
+        "text": "A man is holding a fish while kneeling on the ground."
+      },
+      {
+        "file": "1-MPC-CLIP-16.png",
+        "text": "A person is riding a skateboard on a grassy hill."
+      }
+    ],
+    "prompt": "Describe this image in one short sentence.",
+    "study": "20261228-044558-c07c542d"
+  }
+]

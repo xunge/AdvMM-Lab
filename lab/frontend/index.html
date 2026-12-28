@@ -10,6 +10,7 @@
     <script defer src="/main.js"></script>
     <script defer src="/research.js"></script>
     <script defer src="/papers.js"></script>
+    <script defer src="/examples.js"></script>
   </head>
   <body>
     <header>
@@ -35,6 +36,9 @@
                 d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"
               /></svg
             >方法说明</button
+          ><button data-page="examples">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><path d="M3 7h18l-5-5M21 17H3l5 5"/></svg>
+            双向生成示例</button
           ><button data-page="work" class="on">
             <svg
               width="18"
@@ -161,6 +165,20 @@
         <select id="pick" aria-label="选择实验"></select>
       </div>
       <div id="notice" hidden role="status"></div>
+      <div id="examples" class="page" hidden>
+        <section>
+          <div class="bar demoBar">
+            <div><button id="toText" type="button">图像 → 文字</button>
+            <button id="toImage" type="button">文字 → 图像</button></div>
+            <select id="demoSelect" aria-label="切换案例"></select>
+          </div>
+          <div id="demoView" aria-live="polite"></div>
+        </section>
+        <section>
+          <h2>近期研究与本地实现</h2>
+          <div id="demoRefs"></div>
+        </section>
+      </div>
       <div id="guide" class="page" hidden>
         <section>
           <div class="bar">

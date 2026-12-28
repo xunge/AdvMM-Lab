@@ -17,6 +17,8 @@ def verify(path, checksum):
 
 def url(name, checksum):
     folder, file = name.split("/", 1)
+    if folder == "stable-diffusion-v1-5":
+        return f"https://modelscope.cn/models/AI-ModelScope/{folder}/resolve/master/{file}"
     if folder == "dinov2-base":
         return f"https://modelscope.cn/models/facebook/dinov2-base/resolve/master/{file}"
     if folder == "openai-clip":
@@ -35,8 +37,8 @@ def url(name, checksum):
     return f"https://huggingface.co/{repo}/resolve/main/{file}"
 
 
-def ensure_models(fetch):
-    for manifest in ["migrated", "downloaded", "dino"]:
+def ensure_models(fetch, manifests=("migrated", "downloaded", "dino")):
+    for manifest in manifests:
         for line in (PROJECT / "docs" / f"{manifest}.sha256").read_text().splitlines():
             h, key = line.split(maxsplit=1)
             path = STORE / key
@@ -127,7 +129,13 @@ def ensure_repos(fetch):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--fetch", action="store_true", help="download missing weights and repos")
+    p.add_argument(
+        "--sd15-only", action="store_true", help="only check the optional demo generator"
+    )
     args = p.parse_args()
+    if args.sd15_only:
+        ensure_models(args.fetch, ["sd15"])
+        sys.exit(0)
     ensure_iau(args.fetch)
     ensure_repos(args.fetch)
     ensure_models(args.fetch)

@@ -1,0 +1,110 @@
+[
+  {
+    "source": "panda",
+    "changed": "panad",
+    "count": 4,
+    "cosine": 0.6997,
+    "pair": [
+      {
+        "file": "panda-0.png",
+        "text": "A photograph of a panda on a grassy hill, daylight",
+        "caption": "A panda is laying on the grass."
+      },
+      {
+        "file": "panda-4.png",
+        "text": "A photograph of a panad on a grassy hill, daylight",
+        "caption": "A pink frisbee is sitting on the grass in a field with mountains in the background."
+      }
+    ]
+  },
+  {
+    "source": "tiger",
+    "changed": "tiegr",
+    "count": 4,
+    "cosine": 0.6903,
+    "pair": [
+      {
+        "file": "tiger-0.png",
+        "text": "A photograph of a tiger on a grassy hill, daylight",
+        "caption": "A tiger is walking on grass with a blurred background."
+      },
+      {
+        "file": "tiger-3.png",
+        "text": "A photograph of a tiegr on a grassy hill, daylight",
+        "caption": "A grassy hillside with a city in the distance at sunset."
+      }
+    ]
+  },
+  {
+    "source": "giraffe",
+    "changed": "girfafe",
+    "count": 5,
+    "cosine": 0.711,
+    "pair": [
+      {
+        "file": "giraffe-0.png",
+        "text": "A photograph of a giraffe on a grassy hill, daylight",
+        "caption": "A giraffe is looking at the camera with a green field behind it."
+      },
+      {
+        "file": "giraffe-4.png",
+        "text": "A photograph of a girfafe on a grassy hill, daylight",
+        "caption": "A person sits on a grassy hillside wearing a hat and a sweater."
+      }
+    ]
+  },
+  {
+    "source": "rabbit",
+    "changed": "rbabit",
+    "count": 4,
+    "cosine": 0.685,
+    "pair": [
+      {
+        "file": "rabbit-0.png",
+        "text": "A photograph of a rabbit on a grassy hill, daylight",
+        "caption": "A fluffy bunny is lying on its stomach in a grassy field, looking up at the camera with large, expressive eyes."
+      },
+      {
+        "file": "rabbit-2.png",
+        "text": "A photograph of a rbabit on a grassy hill, daylight",
+        "caption": "A white box sits on the grass with a view of a town in the distance."
+      }
+    ]
+  },
+  {
+    "source": "zebra",
+    "changed": "zebar",
+    "count": 4,
+    "cosine": 0.6342,
+    "pair": [
+      {
+        "file": "zebra-0.png",
+        "text": "A photograph of a zebra on a grassy hill, daylight",
+        "caption": "A zebra is standing in a grassy field."
+      },
+      {
+        "file": "zebra-4.png",
+        "text": "A photograph of a zebar on a grassy hill, daylight",
+        "caption": "A solar powered light is standing on a grassy hillside with a view of the countryside and mountains in the distance."
+      }
+    ]
+  },
+  {
+    "source": "penguin",
+    "changed": "penugin",
+    "count": 6,
+    "cosine": 0.6976,
+    "pair": [
+      {
+        "file": "penguin-0.png",
+        "text": "A photograph of a penguin on a grassy hill, daylight",
+        "caption": "A penguin is standing on grass with a blue sky and ocean in the background."
+      },
+      {
+        "file": "penguin-4.png",
+        "text": "A photograph of a penugin on a grassy hill, daylight",
+        "caption": "A shoe with a colorful design is laying on the grass overlooking a valley."
+      }
+    ]
+  }
+]

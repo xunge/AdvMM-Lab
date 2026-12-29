@@ -8,7 +8,7 @@ from statistics import mean
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "lab"))
-from settings import CORPORA, corpus_dir  # noqa: E402
+from core.settings import CORPORA, corpus_dir  # noqa: E402
 
 DEST = ROOT / "docs/benchmark"
 MODELS = {"qwen25": "Qwen2.5-VL-3B", "qwen3_2b": "Qwen3-VL-2B"}

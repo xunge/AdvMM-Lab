@@ -9,7 +9,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from settings import ANY, B16, B32, LAION, OFFICIAL, OPENAI, REPOS, UPSTREAM
+from core.settings import ANY, B16, B32, LAION, OFFICIAL, OPENAI, REPOS, ROOT, UPSTREAM
 
 
 def revision(name):
@@ -33,7 +33,8 @@ def generate(method, src, tgt, out, eps, steps, seed=2023, alpha=1.0):
         evidence["kmeans_revision"] = revision("kmeans_pytorch")
     cmd = [
         sys.executable,
-        str(Path(__file__).resolve()),
+        "-m",
+        "attacks.official",
         method,
         str(src.resolve()),
         str(tgt.resolve()),
@@ -47,6 +48,7 @@ def generate(method, src, tgt, out, eps, steps, seed=2023, alpha=1.0):
     with log.open("w") as f:
         proc = subprocess.run(
             cmd,
+            cwd=ROOT,
             stdout=f,
             stderr=subprocess.STDOUT,
             timeout=3600,

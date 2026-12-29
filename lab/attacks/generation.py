@@ -6,11 +6,12 @@ import tempfile
 from pathlib import Path
 
 import torch
-from catalog import CATALOG
-from engines import baseline, image, iterate, mini, tensor
-from official import generate
+from core.settings import MINI
 from PIL import Image
-from settings import MINI
+
+from attacks.catalog import CATALOG
+from attacks.engines import baseline, image, iterate, mini, tensor
+from attacks.official import generate
 
 
 def needs_encoder(method):
@@ -60,11 +61,11 @@ def generate_block(enc, inputs, group, cfg, method, eps, *, evidence=None, dest=
             extra = []
             runner = generate
             if kind == "iau":
-                from papers import generate_iau
+                from attacks.papers import generate_iau
 
                 runner = generate_iau
             if kind == "ensemble":
-                from papers import generate_full
+                from attacks.papers import generate_full
 
                 runner = generate_full
                 extra = [group]
@@ -92,7 +93,7 @@ def generate_block(enc, inputs, group, cfg, method, eps, *, evidence=None, dest=
             torch.manual_seed(sample_seed(cfg, pair))
             x, y = inputs[pair["src"]], inputs[pair["tgt"]]
             if kind == "contrast":
-                from papers import contrast
+                from attacks.papers import contrast
 
                 out, trace = contrast(enc, x, y, cfg, eps), []
             elif kind == "iterate":

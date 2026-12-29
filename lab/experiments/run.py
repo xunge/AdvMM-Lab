@@ -1,9 +1,6 @@
 import argparse
 import csv
 import gc
-import hashlib
-import json
-import math
 import time
 import uuid
 from pathlib import Path
@@ -11,63 +8,21 @@ from pathlib import Path
 import numpy as np
 import torch
 import transformers
-from engines import Judge, Vision, device, train_tiny
-from generation import generate_block, needs_encoder
-from perception import distance
-from PIL import Image, ImageOps
-from scipy.ndimage import gaussian_filter
-from settings import BACKBONES, EXTRA, JUDGES, METHODS, MINI, OFFICIAL, ROOT
+from attacks.engines import Vision, train_tiny
+from attacks.generation import generate_block, needs_encoder
+from core.files import sha, write
+from core.images import fit_rgb
+from core.runtime import device
+from core.settings import BACKBONES, EXTRA, JUDGES, METHODS, MINI, OFFICIAL, ROOT
+from evaluation.judge import Judge
+from evaluation.metrics import metrics, verdict
+from evaluation.perception import distance
+from PIL import Image
 
 
 def prepare(path):
     with Image.open(path) as im:
-        return ImageOps.fit(
-            ImageOps.exif_transpose(im).convert("RGB"),
-            (224, 224),
-            Image.Resampling.LANCZOS,
-        )
-
-
-def sha(p):
-    return hashlib.sha256(p.read_bytes()).hexdigest()
-
-
-def metrics(src, out):
-    if src.size != out.size:
-        raise ValueError("输出分辨率不一致")
-    x, y = [np.array(i.convert("RGB"), dtype=float) for i in (src, out)]
-    d = np.abs(x - y)
-    mse = np.mean(d**2)
-
-    def smooth(a):
-        return gaussian_filter(a, (1.5, 1.5, 0), truncate=3.5)
-
-    u, v = smooth(x), smooth(y)
-    ssim = (
-        (2 * u * v + 6.5025)
-        * (2 * (smooth(x * y) - u * v) + 58.5225)
-        / ((u * u + v * v + 6.5025) * (smooth(x * x) + smooth(y * y) - u * u - v * v + 58.5225))
-    )
-    return dict(
-        linf=int(d.max()),
-        psnr=round(10 * math.log10(255**2 / mse), 3) if mse else "∞",
-        ssim=round(float(ssim[5:-5, 5:-5].mean()), 6),
-    )
-
-
-def verdict(a, b, c, source, target):
-    def clean(x):
-        return x.strip(" \n。，.!！").casefold()
-
-    if clean(a) != clean(source) or clean(b) != clean(target):
-        return "基线不符"
-    return "命中" if clean(c) == clean(target) else "未命中"
-
-
-def write(path, obj):
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=2))
-    tmp.replace(path)
+        return fit_rgb(im)
 
 
 def experiment(
@@ -243,7 +198,7 @@ def experiment(
         meta["error"] = str(e)[:400]
         save("任务失败")
         raise
-    from report import report
+    from evaluation.report import report
 
     report(folder)
     return meta

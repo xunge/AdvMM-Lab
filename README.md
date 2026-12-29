@@ -94,7 +94,7 @@ VL_HOST=127.0.0.1 ./lab/local.sh app.py
 
 ## 方法与模型
 
-单样本和批量评测共用[方法目录](lab/catalog.py)与[生成接口](lab/generation.py)。20 个选项包括同一论文的不同配置。界面标注代码或权重来源，点击「详情」可查看代理模型、简化范围与论文数据集。
+单样本和批量评测共用[方法目录](lab/attacks/catalog.py)与[生成接口](lab/attacks/generation.py)。20 个选项包括同一论文的不同配置。界面标注代码或权重来源，点击「详情」可查看代理模型、简化范围与论文数据集。
 
 | 分组 | 平台选项 |
 | --- | --- |
@@ -120,16 +120,31 @@ VL_HOST=127.0.0.1 ./lab/local.sh app.py
 
 [评测流程与限制](docs/benchmark/README.md) · [配对清单](docs/benchmark/pairs.csv) · [配置与提示词](docs/benchmark/configs.json) · [逐条结果](docs/benchmark/results.csv)
 
+## 代码结构
+
+| 目录 | 职责 |
+| --- | --- |
+| [lab/api](lab/api) | 按单样本、批量、双向生成和资源查询拆分路由。请求校验在 `schemas.py`，三种任务共用 `tasks.py` 中的队列 |
+| [lab/core](lab/core) | 路径和模型配置、设备选择、图像预处理、文件摘要与原子写入 |
+| [lab/attacks](lab/attacks) | 方法目录、生成接口、代理编码器与论文代码适配 |
+| [lab/experiments](lab/experiments) | 编排单样本、批量和双向生成实验。在线文生图与离线案例共用 `prompts.py` |
+| [lab/evaluation](lab/evaluation) | 模型推理、分类判定、图像质量指标、防御、报告与结果审计 |
+| [lab/frontend](lab/frontend) | `shared/` 提供公共交互和方法选择器，`single/`、`studies/`、`examples/`、`reference/` 分别维护各功能页面 |
+| [lab/tests](lab/tests) | API、队列、生成和评估测试 |
+| [scripts](scripts) | 准备权重和数据、生成示例及文档、验证实验结果 |
+
+`lab/app.py` 负责应用启动、认证、路由注册和静态文件服务。命令行仍可使用 `./lab/local.sh run.py --help` 等原有入口，脚本会切换到 `lab/` 并调用相应的 Python 模块。直接运行模块时使用 `cd lab` 后执行 `../.venv/bin/python -m experiments.run --help`。相对路径从 `lab/` 解析。
+
 ## 开发与复核
 
 后端使用 FastAPI 和 SQLite，前端使用原生 HTML、CSS 和 JavaScript。启动服务后可访问 [OpenAPI 交互文档](http://127.0.0.1:8765/docs)。提交实验返回 HTTP 202 和任务编号，用编号查询进度和结果。
 
 | 入口 | 源码 | API |
 | --- | --- | --- |
-| 方法、设备和模型 | [app.py](lab/app.py) · [settings.py](lab/settings.py) | `GET /api/methods` · `GET /api/models` |
-| 单样本 | [run.py](lab/run.py) · [生成器](lab/generation.py) | `POST /api/jobs` · `GET /api/jobs/{id}` |
-| 双向生成 | [demo.py](lab/demo.py) | `POST /api/demos` · `GET /api/demos/{id}` |
-| 批量评测 | [study.py](lab/study.py) | `POST /api/studies` · `GET /api/studies/{id}` |
+| 方法、设备和模型 | [app.py](lab/app.py) · [settings.py](lab/core/settings.py) | `GET /api/methods` · `GET /api/models` |
+| 单样本 | [run.py](lab/experiments/run.py) · [生成器](lab/attacks/generation.py) | `POST /api/jobs` · `GET /api/jobs/{id}` |
+| 双向生成 | [demo.py](lab/experiments/demo.py) | `POST /api/demos` · `GET /api/demos/{id}` |
+| 批量评测 | [study.py](lab/experiments/study.py) | `POST /api/studies` · `GET /api/studies/{id}` |
 
 ```bash
 # 自动化测试使用临时队列，不需要 GPU 和模型权重

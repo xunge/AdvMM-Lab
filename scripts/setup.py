@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lab"))
-from settings import PROJECT, REPOS, STORE, UPSTREAM
+from core.settings import PROJECT, REPOS, STORE, UPSTREAM
 
 
 def verify(path, checksum):

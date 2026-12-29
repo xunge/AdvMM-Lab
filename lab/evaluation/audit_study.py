@@ -8,9 +8,11 @@ from collections import Counter
 from itertools import product
 from pathlib import Path
 
+from core.files import sha
+from core.settings import REPOS, corpus_dir
 from PIL import Image
-from run import metrics, sha, verdict
-from settings import REPOS, corpus_dir
+
+from evaluation.metrics import metrics, verdict
 
 
 def require(ok, where):

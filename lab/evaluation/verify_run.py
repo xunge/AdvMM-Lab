@@ -6,9 +6,12 @@ import json
 from pathlib import Path
 
 import numpy as np
+from core.files import sha, write
+from core.settings import OFFICIAL, PROJECT, REPOS, UPSTREAM
 from PIL import Image
-from run import Judge, metrics, sha, verdict, write
-from settings import OFFICIAL, PROJECT, REPOS, UPSTREAM
+
+from evaluation.judge import Judge
+from evaluation.metrics import metrics, verdict
 
 PROMPT = "Describe this image in one concise sentence, no longer than 20 words."
 

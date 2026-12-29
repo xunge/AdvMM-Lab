@@ -16,4 +16,14 @@ if [[ "${1:-}" == "run.py" ]]; then
   done
 fi
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}"
+case "${1:-}" in
+  run.py|study.py|demo.py|batch.py) module="experiments.${1%.py}" ;;
+  verify_run.py|verify_transfer.py|audit_study.py|report.py) module="evaluation.${1%.py}" ;;
+  official.py|ensemble.py|iau.py) module="attacks.${1%.py}" ;;
+  *) module="" ;;
+esac
+if [[ -n "$module" ]]; then
+  shift
+  set -- -m "$module" "$@"
+fi
 exec "${PYTHON:-../.venv/bin/python}" "$@"

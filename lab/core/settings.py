@@ -4,9 +4,9 @@ import json
 import os
 from pathlib import Path
 
-from catalog import CATALOG
+from attacks.catalog import CATALOG
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT.parent
 STORE = Path(os.environ.get("VL_MODELS", Path.home() / "share/model")).expanduser().resolve()
 UPSTREAM = PROJECT / "upstream"

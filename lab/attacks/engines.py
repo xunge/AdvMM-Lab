@@ -3,13 +3,11 @@
 import os
 
 import torch
+from core.runtime import device
 from torch import nn
 from torch.nn import functional as F
 from torchvision.transforms import RandomResizedCrop
 from torchvision.transforms.functional import to_pil_image, to_tensor
-
-device = "cuda" if torch.cuda.is_available() else "cpu"
-torch.set_num_threads(min(8, os.cpu_count() or 1))
 
 
 class Vision:
@@ -229,56 +227,3 @@ def baseline(enc, src, tgt, method, eps, steps, alpha, decay):
         z = (x + (z.detach() - step * grad.sign() - x).clamp(-radius, radius)).clamp(0, 1)
         trace.append(round(loss.item(), 6))
     return image(z), trace
-
-
-class Judge:
-    def __init__(self, judge_id="qwen25"):
-        from settings import EXTRA, JUDGES
-        from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration
-
-        path = JUDGES[judge_id]
-        model_cls = Qwen2_5_VLForConditionalGeneration
-        kwargs = {}
-        if judge_id in EXTRA:
-            from transformers import AutoModelForImageTextToText
-
-            model_cls = AutoModelForImageTextToText
-        if judge_id == "qwen3":
-            from transformers import Qwen3VLForConditionalGeneration
-
-            model_cls = Qwen3VLForConditionalGeneration
-            free = torch.cuda.mem_get_info()[0] // 2**30
-            kwargs = dict(
-                device_map="auto", max_memory={0: f"{max(1, free - 5)}GiB", "cpu": "76GiB"}
-            )
-        self.processor = AutoProcessor.from_pretrained(
-            path, local_files_only=True, use_fast=False
-        )
-        self.model = model_cls.from_pretrained(
-            path,
-            local_files_only=True,
-            torch_dtype=torch.bfloat16,
-            attn_implementation="sdpa",
-            **kwargs,
-        ).eval()
-        if not kwargs:
-            self.model.to(device)
-
-    @torch.inference_mode()
-    def __call__(self, im, question, max_tokens=12):
-        p = self.processor
-        msg = [
-            dict(
-                role="user",
-                content=[dict(type="image"), dict(type="text", text=question)],
-            )
-        ]
-        inputs = p(
-            text=[p.apply_chat_template(msg, tokenize=False, add_generation_prompt=True)],
-            images=[im],
-            return_tensors="pt",
-        ).to(device)
-        tokens = self.model.generate(**inputs, max_new_tokens=max_tokens, do_sample=False)
-        return p.batch_decode(tokens[:, inputs.input_ids.shape[1] :], skip_special_tokens=True)[
-            0
-        ].strip()

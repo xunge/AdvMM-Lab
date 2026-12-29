@@ -63,7 +63,7 @@ CSR 比较图像和低通参考图的特征，低于阈值时校正像素。TTC 
 
 ## 两个入口的约定
 
-- 方法目录由 `lab/catalog.py` 维护。两个表单都从同一目录构建，后端用 `GenerationConfig` 校验方法名和公共参数。生成接口为 `lab/generation.py` 中的 `generate_block`，输入包含图像、配对顺序、配置、方法名和预算，按原顺序返回 RGB 图像。
+- 方法目录由 `lab/attacks/catalog.py` 维护。两个表单都从同一目录构建，后端用 `GenerationConfig` 校验方法名和公共参数。生成接口为 `lab/attacks/generation.py` 中的 `generate_block`，输入包含图像、配对顺序、配置、方法名和预算，按原顺序返回 RGB 图像。
 - 单样本传入一个预算与评估模型，批量可以遍历预算和模型。两端都接受 steps、alpha、decay、clusters、seed、backbone。聚类数仅作用于 FOA-single。AnyAttack-mini 限用 B/32。作者实现与 IAU-FOA-2 使用各自代理配置。随机噪声、FGSM 与两个解码器忽略迭代步数。
 - 新评测的本地随机方法从给定种子开始，后续按配对序号递增。旧批量记录可选择首对加一。作者入口保留各自的随机流程。并行浮点计算可能使多图批次与单张结果略有差异。
 - 原图和目标图均分类正确才能计入定向命中率。单样本默认为两个候选类别加其他，批量用对应测试集十选一。同图可比较生成结果，比较命中率还需统一提示和判定条件。

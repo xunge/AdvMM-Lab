@@ -1,15 +1,13 @@
 """Local study adapters. Keep the CLIP preprocessing stage separate from the VLM."""
 
 import sys
-from pathlib import Path
 
 import torch
-from engines import device, image, tensor
-from official import revision
-from PIL import Image
-from run import sha, write
-from settings import B32, UPSTREAM
+from core.files import write
+from core.settings import UPSTREAM
 from torchvision.transforms import RandomResizedCrop
+
+from attacks.engines import image, tensor
 
 
 def contrast(enc, src, tgt, cfg, eps):
@@ -32,65 +30,32 @@ def contrast(enc, src, tgt, cfg, eps):
     return image((x + delta).clamp(0, 1))
 
 
-def prepare_defenses(folder, inputs, samples, cfg, save):
-    chosen = [d for d in cfg["defenses"] if d in ("csr", "ttc")]
-    if not chosen:
-        return {}
-    rev = revision("CSR")
-    sys.path.insert(0, str(UPSTREAM / "CSR"))
-    from csr.defense import CSRDefense, TTCDefense
-    from transformers import CLIPModel
-
-    clip = (
-        CLIPModel.from_pretrained(str(B32), local_files_only=True).eval().requires_grad_(False)
-    )
-    items = [*inputs, *[s["file"] for s in samples]]
-    cache = {}
-    manifest = {}
-    for kind in chosen:
-        defense = {"csr": CSRDefense, "ttc": TTCDefense}[kind](clip, device=device)
-        for i, key in enumerate(items):
-            src = (
-                inputs[key] if isinstance(key, int) else Image.open(folder / key).convert("RGB")
-            )
-            torch.manual_seed(cfg["seed"] + i)
-            result = defense.process_images(tensor(src))
-            out = image(result)
-            path = folder / (kind + "-" + Path(str(key)).stem + ".png")
-            out.save(path)
-            cache[kind, key] = path
-            manifest[path.name] = dict(
-                sha256=sha(path),
-                flag=bool(defense.last_detection_mask.item()),
-                changed=src.tobytes() != out.tobytes(),
-            )
-            if (i + 1) % 10 == 0 or i + 1 == len(items):
-                save("防御 " + kind.upper(), i + 1, len(items))
-    write(folder / "defenses.json", dict(revision=rev, backbone="B32", files=manifest))
-    return cache
+def group_inputs(src, tgt):
+    for folder in (src, tgt):
+        (folder / "pair").mkdir()
+        for p in folder.glob("*.png"):
+            p.rename(folder / "pair" / p.name)
 
 
 def generate_iau(method, src, tgt, out, eps, steps, seed, alpha):
     import os
     import subprocess
 
-    from settings import PROJECT, Q3_LIB, ROOT
+    from core.settings import PROJECT, Q3_LIB, ROOT
 
     root = UPSTREAM / "IAU-FOA"
     subprocess.run(
         ["sha256sum", "--check", "--quiet", PROJECT / "docs/iau.sha256"], cwd=root, check=True
     )
-    for d in [src, tgt]:
-        (d / "pair").mkdir()
-        for p in d.glob("*.png"):
-            p.rename(d / "pair" / p.name)
+    group_inputs(src, tgt)
     first = int(min((src / "pair").glob("*.png")).stem)
     # Apply upstream's per-sample seed formula even across 20-image blocks.
     offset = (seed + (first - 1) * pow(1000003, -1, 2**31 - 1)) % (2**31 - 1)
     subprocess.run(
         [
             sys.executable,
-            ROOT / "iau.py",
+            "-m",
+            "attacks.iau",
             "--config",
             root / "config/iau_foa_100.yaml",
             f"data.clean_dir={src}",
@@ -102,6 +67,7 @@ def generate_iau(method, src, tgt, out, eps, steps, seed, alpha):
             f"seed={offset}",
             *(["model.surrogates=[B16,B32]"] if method == "IAU-FOA-2" else []),
         ],
+        cwd=ROOT,
         env={**os.environ, "CUBLAS_WORKSPACE_CONFIG": ":4096:8", "PYTHONPATH": str(Q3_LIB)},
         check=True,
     )
@@ -118,13 +84,10 @@ def generate_full(method, src, tgt, out, eps, steps, seed, alpha, labels):
     import os
     import subprocess
 
-    from settings import Q3_LIB, ROOT
+    from core.settings import Q3_LIB, ROOT
 
     tmp = src.parent
-    for folder in (src, tgt):
-        (folder / "pair").mkdir()
-        for p in folder.glob("*.png"):
-            p.rename(folder / "pair" / p.name)
+    group_inputs(src, tgt)
     config = tmp / "ensemble.json"
     output = tmp / "outputs"
     write(
@@ -142,7 +105,8 @@ def generate_full(method, src, tgt, out, eps, steps, seed, alpha, labels):
         ),
     )
     subprocess.run(
-        [sys.executable, ROOT / "ensemble.py", config],
+        [sys.executable, "-m", "attacks.ensemble", config],
+        cwd=ROOT,
         env={
             **os.environ,
             "PYTHONPATH": str(Q3_LIB),

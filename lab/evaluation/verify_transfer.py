@@ -4,9 +4,11 @@ import argparse
 import json
 from pathlib import Path
 
+from core.files import sha
+from core.settings import TRANSFER
 from PIL import Image
-from run import metrics, sha, verdict
-from settings import TRANSFER
+
+from evaluation.metrics import metrics, verdict
 
 
 def check_pair(paths):

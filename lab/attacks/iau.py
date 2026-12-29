@@ -3,8 +3,9 @@
 import runpy
 import sys
 
-from official import revision
-from settings import B16, B32, DINO, JUDGES, LAION, UPSTREAM
+from core.settings import B16, B32, DINO, JUDGES, LAION, UPSTREAM
+
+from attacks.official import revision
 
 if __name__ == "__main__":
     from transformers import AutoModel, AutoModelForImageTextToText, CLIPModel

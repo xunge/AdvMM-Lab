@@ -4,7 +4,7 @@ import hashlib
 from functools import lru_cache
 
 import torch
-from settings import STORE
+from core.settings import STORE
 from torchvision.transforms.functional import to_tensor
 
 

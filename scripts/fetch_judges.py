@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lab"))
-from settings import ROOT, STORE
+from core.settings import ROOT, STORE
 
 
 def verify(p, n, h):

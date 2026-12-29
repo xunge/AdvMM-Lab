@@ -11,7 +11,7 @@ import pyarrow.parquet as pq
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lab"))
-from settings import CORPORA, PROJECT, STORE, corpus_dir
+from core.settings import CORPORA, PROJECT, STORE, corpus_dir
 
 
 def asset(path, url, digest):

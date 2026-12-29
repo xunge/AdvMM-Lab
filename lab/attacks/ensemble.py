@@ -7,8 +7,9 @@ from importlib import import_module
 from pathlib import Path
 from types import ModuleType
 
-from official import revision
-from settings import B16, B32, DINO, JUDGES, LAION, UPSTREAM
+from core.settings import B16, B32, DINO, JUDGES, LAION, UPSTREAM
+
+from attacks.official import revision
 
 
 def local_models():

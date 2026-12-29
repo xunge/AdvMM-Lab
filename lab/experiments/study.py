@@ -2,62 +2,27 @@
 
 import csv
 import gc
-import io
 import json
 import sys
 import time
 from pathlib import Path
 
 import torch
-from engines import Judge, Vision, device
-from generation import generate_block, needs_encoder
-from perception import distance
-from PIL import Image, ImageFilter
-from run import metrics, sha, verdict, write
-from settings import BACKBONES, CORPORA, PROJECT, corpus_dir
-
-DATASET = PROJECT / "data/cifar100pairs"
-PROMPT = "Which object is in this image? Choose one: airplane, car, bird, cat, deer, dog, frog, horse, ship, truck. Answer with one word."
-
-
-def defend(im, name):
-    if name == "jpeg":
-        buf = io.BytesIO()
-        im.save(buf, "JPEG", quality=75)
-        return Image.open(buf).convert("RGB")
-    if name == "median":
-        return im.filter(ImageFilter.MedianFilter(3))
-    if name == "resize":
-        return im.resize((112, 112), Image.Resampling.LANCZOS).resize(
-            (224, 224), Image.Resampling.BICUBIC
-        )
-    if name != "raw":
-        raise ValueError(name)
-    return im
-
-
-@torch.inference_mode()
-def predict(judge, images, prompt=PROMPT):
-    p = judge.processor
-    msg = [dict(role="user", content=[dict(type="image"), dict(type="text", text=prompt)])]
-    text = p.apply_chat_template(msg, tokenize=False, add_generation_prompt=True)
-    p.tokenizer.padding_side = "left"
-    x = p(text=[text] * len(images), images=images, return_tensors="pt", padding=True).to(
-        device
-    )
-    out = judge.model.generate(
-        **x, max_new_tokens=6, do_sample=False, pad_token_id=p.tokenizer.eos_token_id
-    )
-    return [
-        s.strip()
-        for s in p.batch_decode(out[:, x.input_ids.shape[1] :], skip_special_tokens=True)
-    ]
+from attacks.engines import Vision
+from attacks.generation import generate_block, needs_encoder
+from core.files import sha, write
+from core.settings import BACKBONES, CORPORA, corpus_dir
+from evaluation.defenses import defend, prepare_defenses
+from evaluation.judge import Judge
+from evaluation.metrics import metrics, verdict
+from evaluation.perception import distance
+from PIL import Image
 
 
 def run(folder, cfg):
     folder.mkdir(parents=True, exist_ok=True)
     dataset = cfg.get("dataset", "cifar10")
-    root = DATASET if dataset == "cifar10" else corpus_dir(dataset)
+    root = corpus_dir(dataset)
     prompt = (
         "Which object is in this image? Choose one: "
         + ", ".join(CORPORA[dataset]["labels"])
@@ -121,7 +86,6 @@ def run(folder, cfg):
                     )
                 save("生成与质量测量", len(samples), total)
     del enc
-    from papers import prepare_defenses
 
     cache = prepare_defenses(folder, inputs, samples, cfg, save)
     gc.collect()
@@ -149,7 +113,7 @@ def run(folder, cfg):
                     )
                     for k in keys
                 ]
-                predictions = predict(judge, ims, prompt)
+                predictions = judge.predict(ims, prompt)
                 for key, answer in zip(keys, predictions, strict=True):
                     answers[key] = answer
                     if key in lookup:

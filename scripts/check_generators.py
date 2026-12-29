@@ -7,11 +7,10 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(root / "lab"), str(root / ".venv/qwen3")]
-import app  # noqa: E402
-import run  # noqa: E402
-import study  # noqa: E402
-from audit_study import audit  # noqa: E402
-from settings import METHODS, corpus_dir  # noqa: E402
+from api import schemas  # noqa: E402
+from core.settings import METHODS, corpus_dir  # noqa: E402
+from evaluation.audit_study import audit  # noqa: E402
+from experiments import run, study  # noqa: E402
 
 
 def check():
@@ -32,7 +31,7 @@ def check():
         )
         study.run(
             d / "group",
-            app.Study(
+            schemas.Study(
                 dataset="imagenette",
                 count=1,
                 judges=["qwen25"],
